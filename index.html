@@ -100,7 +100,7 @@
 
   <!-- Step 3: กล้อง & กำหนดพื้นที่รูปภาพ -->
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
-    <div class="relative w-full bg-black rounded-lg overflow-hidden shadow-sm flex items-center justify-center">
+    <div id="webcam-container" class="relative w-full bg-black rounded-lg overflow-hidden shadow-sm flex items-center justify-center">
       <video id="webcam" autoplay playsinline class="w-full h-auto object-contain"></video>
 
       <!-- กรอบไกด์กำหนดตำแหน่งรูปถ่าย -->
@@ -116,10 +116,27 @@
       <div id="countdown" class="absolute inset-0 flex items-center justify-center text-6xl font-bold text-white bg-black/40 hidden z-30">3</div>
     </div>
 
-    <!-- แผงควบคุมและแสดงพรีวิวรูปทั้งหมดหลังถ่ายเสร็จ -->
-    <div id="retake-controls" class="hidden space-y-3">
-      <p class="text-sm font-medium text-stone-700">คลิกที่รูปที่ต้องการถ่ายใหม่:</p>
-      <div id="shots-preview" class="flex justify-center gap-3"></div>
+    <!-- แผงควบคุมและแสดงพรีวิวภาพสำเร็จใส่กรอบ -->
+    <div id="retake-controls" class="hidden space-y-4">
+      <div class="flex flex-col items-center">
+        <p class="text-xs text-stone-500 mb-2">แตะที่บริเวณภาพช็อตที่ต้องการถ่ายใหม่</p>
+        
+        <!-- แสดงรูปแถบสำเร็จแบบใส่กรอบ -->
+        <div class="relative max-w-[220px] shadow-lg rounded-lg overflow-hidden border border-stone-200 bg-white">
+          <canvas id="preview-framed-canvas" class="w-full h-auto block"></canvas>
+          
+          <!-- เลเยอร์คลิกเลือกช็อตถ่ายใหม่ -->
+          <div id="shot-click-overlays" class="absolute inset-0 flex flex-col justify-between p-[3.5%] pointer-events-auto">
+            <div onclick="retakeSingleShot(0)" class="w-full h-[24%] mt-[31%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group relative border border-transparent hover:border-white/60">
+              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 1)</span>
+            </div>
+            <div onclick="retakeSingleShot(1)" class="w-full h-[24%] mb-[19%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group relative border border-transparent hover:border-white/60">
+              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 2)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <button onclick="goToStep(4)" class="px-8 py-2.5 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition font-medium shadow-sm">
         ยืนยันรูปภาพ
       </button>
@@ -287,6 +304,7 @@
           document.getElementById('webcam').srcObject = mediaStream;
         }
 
+        document.getElementById('webcam-container').classList.remove('hidden');
         document.getElementById('retake-controls').classList.add('hidden');
         document.getElementById('camera-guide').classList.remove('hidden');
 
@@ -321,7 +339,6 @@
 
           takePhoto(index);
 
-          // พัก 1 วินาทีก่อนถ่ายช็อตถัดไป
           setTimeout(() => {
             if (isCapturing) captureNext(index + 1);
           }, 1000);
@@ -366,6 +383,7 @@
 
     function retakeSingleShot(index) {
       isCapturing = true;
+      document.getElementById('webcam-container').classList.remove('hidden');
       document.getElementById('retake-controls').classList.add('hidden');
       document.getElementById('camera-guide').classList.remove('hidden');
 
@@ -388,22 +406,38 @@
       }, 1000);
     }
 
-    function showRetakeUI() {
+    async function showRetakeUI() {
       isCapturing = false;
       document.getElementById('camera-guide').classList.add('hidden');
+      document.getElementById('webcam-container').classList.add('hidden');
 
-      const previewContainer = document.getElementById('shots-preview');
-      previewContainer.innerHTML = capturedImages.map((img, i) => `
-        <div class="relative cursor-pointer border-2 border-stone-200 hover:border-stone-800 rounded-lg overflow-hidden group transition shadow-sm" onclick="retakeSingleShot(${i})">
-          <img src="${img}" class="w-32 h-24 object-cover">
-          <div class="absolute inset-0 bg-black/40 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition duration-200">
-            <span class="text-white text-xs font-medium bg-stone-900/80 px-2 py-1 rounded-full">ถ่ายใหม่</span>
-          </div>
-          <div class="absolute top-1 left-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded">
-            ช็อตที่ ${i + 1}
-          </div>
-        </div>
-      `).join('');
+      // วาดแถบรูปภาพแบบสำเร็จใส่กรอบใน Canvas
+      const previewCanvas = document.getElementById('preview-framed-canvas');
+      const ctx = previewCanvas.getContext('2d');
+
+      previewCanvas.width = 1050;
+      previewCanvas.height = 3150;
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+
+      const rawImages = await Promise.all(capturedImages.map(imgSrc => loadImage(imgSrc)));
+
+      const frameWidth = 975;
+      const frameHeight = 750;
+      const marginX = 37.5;
+      const topYs = [975, 1801.5];
+
+      rawImages.forEach((img, i) => {
+        if (img) {
+          ctx.drawImage(img, marginX, topYs[i], frameWidth, frameHeight);
+        }
+      });
+
+      if (selectedFrame) {
+        const frameImg = await loadImage(selectedFrame);
+        if (frameImg) ctx.drawImage(frameImg, 0, 0, previewCanvas.width, previewCanvas.height);
+      }
 
       document.getElementById('retake-controls').classList.remove('hidden');
     }
