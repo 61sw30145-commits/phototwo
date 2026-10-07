@@ -113,14 +113,16 @@
         </div>
       </div>
 
-      <img id="shot-preview-overlay" class="absolute inset-0 w-full h-full object-contain hidden z-20" />
       <div id="countdown" class="absolute inset-0 flex items-center justify-center text-6xl font-bold text-white bg-black/40 hidden z-30">3</div>
     </div>
 
+    <!-- แผงควบคุมและแสดงพรีวิวรูปทั้งหมดหลังถ่ายเสร็จ -->
     <div id="retake-controls" class="hidden space-y-3">
-      <p class="text-sm font-medium text-stone-700">กดที่รูปเพื่อถ่ายใหม่เฉพาะช็อตนั้น:</p>
-      <div id="shots-preview" class="flex justify-center gap-2"></div>
-      <button onclick="goToStep(4)" class="px-6 py-2 bg-stone-800 text-white rounded-full">ยืนยันรูปภาพ</button>
+      <p class="text-sm font-medium text-stone-700">คลิกที่รูปที่ต้องการถ่ายใหม่:</p>
+      <div id="shots-preview" class="flex justify-center gap-3"></div>
+      <button onclick="goToStep(4)" class="px-8 py-2.5 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition font-medium shadow-sm">
+        ยืนยันรูปภาพ
+      </button>
     </div>
   </div>
 
@@ -130,7 +132,6 @@
 
     <div id="print-area" class="flex justify-center">
       <canvas id="final-canvas" class="max-w-full rounded shadow-md border border-stone-200"></canvas>
-      <!-- แท็ก <img> พิเศษเพื่อช่วยการพิมพ์บน Safari iOS ให้เสถียร 100% -->
       <img id="print-image-tag" class="hidden" alt="Print Render">
     </div>
 
@@ -278,11 +279,14 @@
 
     async function startCameraAndCapture() {
       try {
-        mediaStream = await navigator.mediaDevices.getUserMedia({ 
-          video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: "user" }, 
-          audio: false 
-        });
-        document.getElementById('webcam').srcObject = mediaStream;
+        if (!mediaStream) {
+          mediaStream = await navigator.mediaDevices.getUserMedia({ 
+            video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: "user" }, 
+            audio: false 
+          });
+          document.getElementById('webcam').srcObject = mediaStream;
+        }
+
         document.getElementById('retake-controls').classList.add('hidden');
         document.getElementById('camera-guide').classList.remove('hidden');
 
@@ -302,8 +306,6 @@
         return;
       }
 
-      document.getElementById('shot-preview-overlay').classList.add('hidden');
-
       let count = 3;
       const cdEl = document.getElementById('countdown');
       cdEl.classList.remove('hidden');
@@ -319,13 +321,10 @@
 
           takePhoto(index);
 
-          const previewImg = document.getElementById('shot-preview-overlay');
-          previewImg.src = capturedImages[index];
-          previewImg.classList.remove('hidden');
-
+          // พัก 1 วินาทีก่อนถ่ายช็อตถัดไป
           setTimeout(() => {
             if (isCapturing) captureNext(index + 1);
-          }, 2000);
+          }, 1000);
         }
       }, 1000);
     }
@@ -367,7 +366,6 @@
 
     function retakeSingleShot(index) {
       isCapturing = true;
-      document.getElementById('shot-preview-overlay').classList.add('hidden');
       document.getElementById('retake-controls').classList.add('hidden');
       document.getElementById('camera-guide').classList.remove('hidden');
 
@@ -383,31 +381,26 @@
         } else {
           clearInterval(captureTimer);
           cdEl.classList.add('hidden');
+
           takePhoto(index);
-
-          const previewImg = document.getElementById('shot-preview-overlay');
-          previewImg.src = capturedImages[index];
-          previewImg.classList.remove('hidden');
-
-          setTimeout(() => {
-            document.getElementById('shot-preview-overlay').classList.add('hidden');
-            showRetakeUI();
-          }, 2000);
+          showRetakeUI();
         }
       }, 1000);
     }
 
     function showRetakeUI() {
       isCapturing = false;
-      document.getElementById('shot-preview-overlay').classList.add('hidden');
       document.getElementById('camera-guide').classList.add('hidden');
 
       const previewContainer = document.getElementById('shots-preview');
       previewContainer.innerHTML = capturedImages.map((img, i) => `
-        <div class="relative cursor-pointer border-2 border-stone-300 hover:border-stone-800 rounded overflow-hidden group" onclick="retakeSingleShot(${i})">
-          <img src="${img}" class="w-20 h-16 object-cover">
-          <div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-90 transition">
-            <span class="text-white text-[11px] font-medium bg-black/60 px-1.5 py-0.5 rounded">ถ่ายใหม่</span>
+        <div class="relative cursor-pointer border-2 border-stone-200 hover:border-stone-800 rounded-lg overflow-hidden group transition shadow-sm" onclick="retakeSingleShot(${i})">
+          <img src="${img}" class="w-32 h-24 object-cover">
+          <div class="absolute inset-0 bg-black/40 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition duration-200">
+            <span class="text-white text-xs font-medium bg-stone-900/80 px-2 py-1 rounded-full">ถ่ายใหม่</span>
+          </div>
+          <div class="absolute top-1 left-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded">
+            ช็อตที่ ${i + 1}
           </div>
         </div>
       `).join('');
@@ -425,7 +418,7 @@
       });
     }
 
-    // Halftone Clustered-Dot Dithering ปรับแสงเงาเข้มลึกขึ้น สำหรับจุดขนาดเล็ก
+    // Halftone Clustered-Dot Dithering
     function createDitheredImage(imgElement, scale = 1.0, contrast = 1.35) {
       const canvas = document.createElement('canvas');
       canvas.width = imgElement.width;
@@ -438,7 +431,6 @@
       const tempCanvas = document.createElement('canvas');
       const tempCtx = tempCanvas.getContext('2d');
 
-      // ปรับลด gridSize เหลือ 6 เพื่อให้เม็ด Halftone เล็กลงและละเอียดขึ้น
       const gridSize = 6; 
       const cols = Math.ceil(canvas.width / gridSize);
       const rows = Math.ceil(canvas.height / gridSize);
@@ -459,25 +451,19 @@
           const g = data[idx + 1];
           const b = data[idx + 2];
 
-          // 1. คำนวณความสว่างพื้นฐาน
           let brightness = 0.299 * r + 0.587 * g + 0.114 * b;
-
-          // 2. ปรับ Contrast ให้ตัดกันชัดเจน
           brightness = ((brightness - 128) * contrast) + 128;
           brightness = Math.max(0, Math.min(255, brightness));
 
-          // 3. เพิ่มมิติแสงเงา (Gamma Adjustment 1.3): ดึงเงาให้ลึกและเข้มขึ้น ชดเชยจุดที่เล็กลง
           let normBrightness = brightness / 255;
           normBrightness = Math.pow(normBrightness, 1.3);
           
           const darkness = 1 - normBrightness;
 
-          // 4. วาดจุด Halftone
           if (darkness > 0.04) { 
             const centerX = x * gridSize + gridSize / 2;
             const centerY = y * gridSize + gridSize / 2;
             
-            // ปรับรัศมีสูงสุดเพื่อให้เงามืดดำสนิท
             const maxRadius = (gridSize / 2) * 1.22; 
             const radius = darkness * maxRadius;
 
@@ -491,7 +477,6 @@
       return canvas;
     }
 
-    // วาด Canvas หลักตามขนาด 70x210 mm
     async function renderFinalCanvas(isForPrint = false) {
       const canvas = document.getElementById('final-canvas');
       const ctx = canvas.getContext('2d');
@@ -523,7 +508,6 @@
           if (frameImg) ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
         }
 
-        // แปลง Canvas ไปยังแท็ก <img> เพื่อรองรับการพิมพ์บน Safari iOS
         if (isForPrint) {
           const printImgTag = document.getElementById('print-image-tag');
           printImgTag.src = canvas.toDataURL('image/png');
@@ -534,14 +518,11 @@
     }
 
     async function triggerPrint() {
-      // 1. Render รูปแบบ Dithering สำหรับการพิมพ์
       await renderFinalCanvas(true);
 
-      // 2. ให้เบราว์เซอร์เตรียมภาพสักครู่แล้วเรียกหน้าต่าง พิมพ์ (AirPrint)
       setTimeout(() => {
         window.print();
 
-        // 3. หลังสั่งพิมพ์ คืนค่า Canvas ให้แสดงผลปกติบนหน้าจอ
         setTimeout(() => {
           renderFinalCanvas(false);
         }, 1000);
