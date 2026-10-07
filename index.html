@@ -122,16 +122,21 @@
         <p class="text-xs text-stone-500 mb-2">แตะที่บริเวณภาพช็อตที่ต้องการถ่ายใหม่</p>
         
         <!-- แสดงรูปแถบสำเร็จแบบใส่กรอบ -->
-        <div class="relative max-w-[220px] shadow-lg rounded-lg overflow-hidden border border-stone-200 bg-white">
+        <div class="relative w-full max-w-[220px] shadow-lg rounded-lg overflow-hidden border border-stone-200 bg-white">
           <canvas id="preview-framed-canvas" class="w-full h-auto block"></canvas>
           
-          <!-- เลเยอร์คลิกเลือกช็อตถ่ายใหม่ -->
-          <div id="shot-click-overlays" class="absolute inset-0 flex flex-col justify-between p-[3.5%] pointer-events-auto">
-            <div onclick="retakeSingleShot(0)" class="w-full h-[24%] mt-[31%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group relative border border-transparent hover:border-white/60">
-              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 1)</span>
+          <!-- เลเยอร์คลิกเลือกช็อตถ่ายใหม่ (คำนวณสัดส่วนจาก Y=975px และ Y=1801.5px บน Canvas สูง 3150px) -->
+          <div id="shot-click-overlays" class="absolute inset-0 pointer-events-auto">
+            <!-- ช็อตที่ 1 -->
+            <div onclick="retakeSingleShot(0)" 
+                 class="absolute left-[3.57%] w-[92.86%] top-[30.95%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
+              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 1)</span>
             </div>
-            <div onclick="retakeSingleShot(1)" class="w-full h-[24%] mb-[19%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group relative border border-transparent hover:border-white/60">
-              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 2)</span>
+            
+            <!-- ช็อตที่ 2 -->
+            <div onclick="retakeSingleShot(1)" 
+                 class="absolute left-[3.57%] w-[92.86%] top-[57.19%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
+              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 2)</span>
             </div>
           </div>
         </div>
