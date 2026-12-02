@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>t Receipt Photo Booth </title>
+  <title>Receipt Photo Booth </title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style id="dynamic-print-style">
     /* -------------------------------------------------- */
@@ -504,7 +504,7 @@
       const tempCanvas = document.createElement('canvas');
       const tempCtx = tempCanvas.getContext('2d');
 
-      const gridSize = 1;
+      const gridSize = 6; 
       const cols = Math.ceil(canvas.width / gridSize);
       const rows = Math.ceil(canvas.height / gridSize);
 
@@ -537,7 +537,7 @@
             const centerX = x * gridSize + gridSize / 2;
             const centerY = y * gridSize + gridSize / 2;
             
-            const maxRadius = (gridSize / 2) * 3; 
+            const maxRadius = (gridSize / 2) * 1.22; 
             const radius = darkness * maxRadius;
 
             ctx.beginPath();
@@ -629,4 +629,4 @@
     }
   </script>
 </body>
-</html>
+</html> 
