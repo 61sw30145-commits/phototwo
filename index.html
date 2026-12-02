@@ -103,6 +103,12 @@
     <div id="webcam-container" class="relative w-full bg-black rounded-lg overflow-hidden shadow-sm flex items-center justify-center">
       <video id="webcam" autoplay playsinline class="w-full h-auto object-contain"></video>
 
+      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
+      <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
+        <img id="shot-preview-img" src="" alt="Captured Shot" class="w-full h-full object-contain">
+        <span id="shot-preview-label" class="absolute bottom-3 px-3 py-1 rounded-full bg-black/70 text-white text-xs font-medium">ถ่ายช็อตที่ 1 แล้ว</span>
+      </div>
+
       <!-- กรอบไกด์กำหนดตำแหน่งรูปถ่าย -->
       <div id="camera-guide" class="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
         <div id="guide-box" class="w-[85%] aspect-[65/50] border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] relative flex items-center justify-center transition-all duration-300 rounded-md">
@@ -185,7 +191,7 @@
     let capturedImages = [];
     let frames = [];
     let captureTimer = null;
-    let nextShotTimeout = null;
+    let shotPreviewTimeout = null;
     let isCapturing = false;
     let mediaStream = null;
 
@@ -261,10 +267,31 @@
       }
     }
 
+    function hideShotPreview() {
+      if (shotPreviewTimeout) clearTimeout(shotPreviewTimeout);
+      document.getElementById('shot-preview-overlay').classList.add('hidden');
+    }
+
+    function showCapturedShotForDelay(index, onDone) {
+      const overlay = document.getElementById('shot-preview-overlay');
+      const imgEl = document.getElementById('shot-preview-img');
+      const labelEl = document.getElementById('shot-preview-label');
+
+      imgEl.src = capturedImages[index];
+      labelEl.innerText = `ถ่ายช็อตที่ ${index + 1} แล้ว`;
+      overlay.classList.remove('hidden');
+
+      if (shotPreviewTimeout) clearTimeout(shotPreviewTimeout);
+      shotPreviewTimeout = setTimeout(() => {
+        overlay.classList.add('hidden');
+        if (onDone) onDone();
+      }, 3000);
+    }
+
     function stopCapture() {
       isCapturing = false;
       if (captureTimer) clearInterval(captureTimer);
-      if (nextShotTimeout) clearTimeout(nextShotTimeout);
+      hideShotPreview();
       document.getElementById('countdown').classList.add('hidden');
     }
 
@@ -309,11 +336,12 @@
           document.getElementById('webcam').srcObject = mediaStream;
         }
 
+        hideShotPreview();
         document.getElementById('webcam-container').classList.remove('hidden');
         document.getElementById('retake-controls').classList.add('hidden');
         document.getElementById('camera-guide').classList.remove('hidden');
 
-        nextShotTimeout = setTimeout(() => {
+        setTimeout(() => {
           capturedImages = new Array(targetShotCount).fill(null);
           isCapturing = true;
           captureNext(0);
@@ -329,6 +357,7 @@
         return;
       }
 
+      hideShotPreview();
       let count = 3;
       const cdEl = document.getElementById('countdown');
       cdEl.classList.remove('hidden');
@@ -344,9 +373,10 @@
 
           takePhoto(index);
 
-          nextShotTimeout = setTimeout(() => {
+          // หน่วงแสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที
+          showCapturedShotForDelay(index, () => {
             if (isCapturing) captureNext(index + 1);
-          }, 3000);
+          });
         }
       }, 1000);
     }
@@ -388,6 +418,7 @@
 
     function retakeSingleShot(index) {
       isCapturing = true;
+      hideShotPreview();
       document.getElementById('webcam-container').classList.remove('hidden');
       document.getElementById('retake-controls').classList.add('hidden');
       document.getElementById('camera-guide').classList.remove('hidden');
@@ -406,13 +437,18 @@
           cdEl.classList.add('hidden');
 
           takePhoto(index);
-          showRetakeUI();
+
+          // หน่วงแสดงรูปที่ถ่ายใหม่เสร็จค้างไว้ 3 วินาทีก่อนกลับไปหน้าพรีวิว
+          showCapturedShotForDelay(index, () => {
+            showRetakeUI();
+          });
         }
       }, 1000);
     }
 
     async function showRetakeUI() {
       isCapturing = false;
+      hideShotPreview();
       document.getElementById('camera-guide').classList.add('hidden');
       document.getElementById('webcam-container').classList.add('hidden');
 
