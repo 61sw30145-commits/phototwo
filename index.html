@@ -63,133 +63,124 @@
     .bottom-right { bottom: -2px; right: -2px; border-width: 0 3px 3px 0; }
   </style>
 </head>
-<body class="bg-stone-200 text-stone-800 font-sans min-h-screen flex items-center justify-center p-3 md:p-6 relative">
+<body class="bg-stone-50 text-stone-800 font-sans min-h-screen flex flex-col items-center justify-center p-4 relative">
 
-  <!-- กรอบหน้าแอปสัดส่วน 16:10 แบบ MacBook -->
-  <div id="app-shell" class="w-full max-w-5xl md:aspect-[16/10] md:max-h-[90vh] bg-stone-50 border border-stone-300 rounded-2xl shadow-xl overflow-y-auto flex flex-col items-center justify-center p-6 md:p-8 relative">
+  <!-- ปุ่มย้อนกลับ -->
+  <div id="back-button-container" class="absolute top-6 left-6 hidden">
+    <button onclick="goBack()" class="flex items-center gap-2 px-4 py-2 bg-white border border-stone-200 rounded-full shadow-sm hover:border-stone-800 transition text-sm font-medium text-stone-700">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+      </svg>
+      ย้อนกลับ
+    </button>
+  </div>
 
-    <!-- ปุ่มย้อนกลับ -->
-    <div id="back-button-container" class="absolute top-5 left-5 hidden z-40">
-      <button onclick="goBack()" class="flex items-center gap-2 px-4 py-2 bg-white border border-stone-200 rounded-full shadow-sm hover:border-stone-800 transition text-sm font-medium text-stone-700">
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-        </svg>
-        ย้อนกลับ
+  <!-- Step 1: หน้าแรก -->
+  <div id="step-1" class="text-center space-y-6">
+    <h1 class="text-4xl font-light tracking-wide">PHOTO BOOTH</h1>
+    <button onclick="goToStep(15)" class="px-8 py-3 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition">กดเพื่อเริ่มถ่ายรูป</button>
+  </div>
+
+  <!-- Step 1.5: เลือกจำนวนช็อต (2 ช็อต) -->
+  <div id="step-15" class="hidden text-center space-y-6 w-full max-w-md">
+    <h2 class="text-2xl font-light">เลือกจำนวนช็อต</h2>
+    <div class="flex justify-center">
+      <button onclick="selectShotCount(2)" class="p-6 bg-white border border-stone-200 rounded-2xl shadow-sm hover:border-stone-800 transition flex flex-col items-center gap-2 group w-64">
+        <span class="text-3xl font-light group-hover:scale-110 transition">2</span>
+        <span class="text-sm font-medium text-stone-600">ถ่าย 2 ช็อต (70x210 mm)</span>
       </button>
     </div>
+  </div>
 
-    <!-- Step 1: หน้าแรก -->
-    <div id="step-1" class="text-center space-y-6">
-      <h1 class="text-4xl md:text-5xl font-light tracking-wide">PHOTO BOOTH</h1>
-      <button onclick="goToStep(15)" class="px-8 py-3 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition">กดเพื่อเริ่มถ่ายรูป</button>
+  <!-- Step 2: เลือกกรอบรูป -->
+  <div id="step-2" class="hidden text-center space-y-6 w-full max-w-lg">
+    <h2 class="text-2xl font-light">เลือกกรอบรูป</h2>
+    <div id="frame-list" class="grid grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto p-2"></div>
+  </div>
+
+  <!-- Step 3: กล้อง & กำหนดพื้นที่รูปภาพ -->
+  <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
+    <div id="webcam-container" class="relative w-full bg-black rounded-lg overflow-hidden shadow-sm flex items-center justify-center">
+      <video id="webcam" autoplay playsinline class="w-full h-auto object-contain"></video>
+
+      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
+      <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
+        <img id="shot-preview-img" src="" alt="Captured Shot" class="w-full h-full object-contain">
+        <span id="shot-preview-label" class="absolute bottom-3 px-3 py-1 rounded-full bg-black/70 text-white text-xs font-medium">ถ่ายช็อตที่ 1 แล้ว</span>
+      </div>
+
+      <!-- กรอบไกด์กำหนดตำแหน่งรูปถ่าย -->
+      <div id="camera-guide" class="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
+        <div id="guide-box" class="w-[85%] aspect-[65/50] border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] relative flex items-center justify-center transition-all duration-300 rounded-md">
+          <div class="corner-mark top-left"></div>
+          <div class="corner-mark top-right"></div>
+          <div class="corner-mark bottom-left"></div>
+          <div class="corner-mark bottom-right"></div>
+        </div>
+      </div>
+
+      <div id="countdown" class="absolute inset-0 flex items-center justify-center text-6xl font-bold text-white bg-black/40 hidden z-30">3</div>
     </div>
 
-    <!-- Step 1.5: เลือกจำนวนช็อต (2 ช็อต) -->
-    <div id="step-15" class="hidden text-center space-y-6 w-full max-w-md">
-      <h2 class="text-2xl font-light">เลือกจำนวนช็อต</h2>
-      <div class="flex justify-center">
-        <button onclick="selectShotCount(2)" class="p-6 bg-white border border-stone-200 rounded-2xl shadow-sm hover:border-stone-800 transition flex flex-col items-center gap-2 group w-64">
-          <span class="text-3xl font-light group-hover:scale-110 transition">2</span>
-          <span class="text-sm font-medium text-stone-600">ถ่าย 2 ช็อต (70x210 mm)</span>
+    <!-- แผงควบคุมและแสดงพรีวิวภาพสำเร็จใส่กรอบ -->
+    <div id="retake-controls" class="hidden space-y-4">
+      <div class="flex flex-col items-center">
+        <p class="text-xs text-stone-500 mb-2">แตะที่บริเวณภาพช็อตที่ต้องการถ่ายใหม่</p>
+        
+        <!-- แสดงรูปแถบสำเร็จแบบใส่กรอบ -->
+        <div class="relative w-full max-w-[220px] shadow-lg rounded-lg overflow-hidden border border-stone-200 bg-white">
+          <canvas id="preview-framed-canvas" class="w-full h-auto block"></canvas>
+          
+          <!-- เลเยอร์คลิกเลือกช็อตถ่ายใหม่ -->
+          <div id="shot-click-overlays" class="absolute inset-0 pointer-events-auto">
+            <div onclick="retakeSingleShot(0)" 
+                 class="absolute left-[3.57%] w-[92.86%] top-[30.95%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
+              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 1)</span>
+            </div>
+            
+            <div onclick="retakeSingleShot(1)" 
+                 class="absolute left-[3.57%] w-[92.86%] top-[57.19%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
+              <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 2)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button onclick="goToStep(4)" class="px-8 py-2.5 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition font-medium shadow-sm">
+        ยืนยันรูปภาพ
+      </button>
+    </div>
+  </div>
+
+  <!-- Step 4: สั่งพิมพ์ -->
+  <div id="step-4" class="hidden text-center space-y-6 w-full max-w-md">
+    <h2 class="text-2xl font-light">พิมพ์รูปภาพ / บันทึกไฟล์</h2>
+
+    <div id="print-area" class="flex justify-center">
+      <canvas id="final-canvas" class="max-w-full rounded shadow-md border border-stone-200"></canvas>
+      <img id="print-image-tag" class="hidden" alt="Print Render">
+    </div>
+
+    <!-- แผงตั้งค่าการพิมพ์ -->
+    <div class="bg-white p-4 rounded-xl border border-stone-200 space-y-3">
+      <div class="flex flex-col gap-2 pt-1">
+        <button onclick="triggerPrint()" class="w-full py-3 bg-stone-800 text-white rounded-xl hover:bg-stone-700 transition font-medium flex items-center justify-center gap-2 text-base shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          พิมพ์ภาพ
+        </button>
+
+        <button onclick="downloadImage()" class="w-full py-2.5 bg-white text-stone-800 border border-stone-300 hover:bg-stone-50 rounded-xl transition font-medium text-sm flex items-center justify-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          บันทึกรูปภาพ (air Drop)
         </button>
       </div>
     </div>
 
-    <!-- Step 2: เลือกกรอบรูป -->
-    <div id="step-2" class="hidden text-center space-y-5 w-full max-w-4xl">
-      <h2 class="text-2xl font-light">เลือกกรอบรูป</h2>
-      <div id="frame-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[62vh] overflow-y-auto p-2"></div>
-    </div>
-
-    <!-- Step 3: กล้อง & กำหนดพื้นที่รูปภาพ -->
-    <div id="step-3" class="hidden w-full max-w-4xl">
-      <div class="flex flex-col md:flex-row items-center justify-center gap-6">
-        <div id="webcam-container" class="relative w-full max-w-lg aspect-[4/3] bg-black rounded-xl overflow-hidden shadow-sm flex items-center justify-center shrink-0">
-          <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
-
-          <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
-          <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
-            <img id="shot-preview-img" src="" alt="Captured Shot" class="w-full h-full object-contain">
-            <span id="shot-preview-label" class="absolute bottom-3 px-3 py-1 rounded-full bg-black/70 text-white text-xs font-medium">ถ่ายช็อตที่ 1 แล้ว</span>
-          </div>
-
-          <!-- กรอบไกด์กำหนดตำแหน่งรูปถ่าย -->
-          <div id="camera-guide" class="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
-            <div id="guide-box" class="w-[85%] aspect-[65/50] border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] relative flex items-center justify-center transition-all duration-300 rounded-md">
-              <div class="corner-mark top-left"></div>
-              <div class="corner-mark top-right"></div>
-              <div class="corner-mark bottom-left"></div>
-              <div class="corner-mark bottom-right"></div>
-            </div>
-          </div>
-
-          <div id="countdown" class="absolute inset-0 flex items-center justify-center text-6xl font-bold text-white bg-black/40 hidden z-30">3</div>
-        </div>
-
-        <!-- แผงควบคุมและแสดงพรีวิวภาพสำเร็จใส่กรอบ -->
-        <div id="retake-controls" class="hidden flex flex-col items-center justify-center space-y-4 shrink-0">
-          <p class="text-xs text-stone-500">แตะที่บริเวณภาพช็อตที่ต้องการถ่ายใหม่</p>
-          
-          <!-- แสดงรูปแถบสำเร็จแบบใส่กรอบ -->
-          <div class="relative w-[170px] md:w-[190px] shadow-lg rounded-lg overflow-hidden border border-stone-200 bg-white">
-            <canvas id="preview-framed-canvas" class="w-full h-auto block"></canvas>
-            
-            <!-- เลเยอร์คลิกเลือกช็อตถ่ายใหม่ -->
-            <div id="shot-click-overlays" class="absolute inset-0 pointer-events-auto">
-              <div onclick="retakeSingleShot(0)" 
-                   class="absolute left-[3.57%] w-[92.86%] top-[30.95%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
-                <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 1)</span>
-              </div>
-              
-              <div onclick="retakeSingleShot(1)" 
-                   class="absolute left-[3.57%] w-[92.86%] top-[57.19%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
-                <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 2)</span>
-              </div>
-            </div>
-          </div>
-
-          <button onclick="goToStep(4)" class="px-8 py-2.5 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition font-medium shadow-sm">
-            ยืนยันรูปภาพ
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Step 4: สั่งพิมพ์ -->
-    <div id="step-4" class="hidden w-full max-w-4xl">
-      <div class="flex flex-col md:flex-row items-center justify-center gap-8">
-        <div id="print-area" class="flex justify-center shrink-0">
-          <canvas id="final-canvas" class="w-[175px] md:w-[195px] h-auto rounded shadow-md border border-stone-200"></canvas>
-          <img id="print-image-tag" class="hidden" alt="Print Render">
-        </div>
-
-        <!-- แผงตั้งค่าการพิมพ์ -->
-        <div class="w-full max-w-sm space-y-4 text-center md:text-left">
-          <h2 class="text-2xl font-light">พิมพ์รูปภาพ / บันทึกไฟล์</h2>
-
-          <div class="bg-white p-4 rounded-xl border border-stone-200 space-y-3">
-            <div class="flex flex-col gap-2 pt-1">
-              <button onclick="triggerPrint()" class="w-full py-3 bg-stone-800 text-white rounded-xl hover:bg-stone-700 transition font-medium flex items-center justify-center gap-2 text-base shadow-sm">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                </svg>
-                พิมพ์ภาพ
-              </button>
-
-              <button onclick="downloadImage()" class="w-full py-2.5 bg-white text-stone-800 border border-stone-300 hover:bg-stone-50 rounded-xl transition font-medium text-sm flex items-center justify-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                บันทึกรูปภาพ (air Drop)
-              </button>
-            </div>
-          </div>
-
-          <button onclick="goToStep(3)" class="text-sm text-stone-500 hover:text-stone-800 underline">แก้ไข/ถ่ายใหม่</button>
-        </div>
-      </div>
-    </div>
-
+    <button onclick="goToStep(3)" class="text-sm text-stone-500 hover:text-stone-800 underline">แก้ไข/ถ่ายใหม่</button>
   </div>
 
   <script>
@@ -382,6 +373,7 @@
 
           takePhoto(index);
 
+          // หน่วงแสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที
           showCapturedShotForDelay(index, () => {
             if (isCapturing) captureNext(index + 1);
           });
@@ -446,6 +438,7 @@
 
           takePhoto(index);
 
+          // หน่วงแสดงรูปที่ถ่ายใหม่เสร็จค้างไว้ 3 วินาทีก่อนกลับไปหน้าพรีวิว
           showCapturedShotForDelay(index, () => {
             showRetakeUI();
           });
