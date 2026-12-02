@@ -504,7 +504,7 @@
       const tempCanvas = document.createElement('canvas');
       const tempCtx = tempCanvas.getContext('2d');
 
-      const gridSize = 6; 
+      const gridSize = 1;
       const cols = Math.ceil(canvas.width / gridSize);
       const rows = Math.ceil(canvas.height / gridSize);
 
@@ -537,7 +537,7 @@
             const centerX = x * gridSize + gridSize / 2;
             const centerY = y * gridSize + gridSize / 2;
             
-            const maxRadius = (gridSize / 2) * 1.22; 
+            const maxRadius = (gridSize / 2) * 3; 
             const radius = darkness * maxRadius;
 
             ctx.beginPath();
