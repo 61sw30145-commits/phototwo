@@ -184,9 +184,6 @@
   </div>
 
   <script>
-    const MAC_IP_ADDRESS = '172.20.10.4';
-    const PRINT_SERVER_PORT = 8080;
-
     let currentStep = 1;
     let stepHistory = [1];
     let selectedFrame = null;
@@ -205,14 +202,14 @@
         frames = config.frames || [];
       } catch (e) {
         frames = [
-          { id: 1, name: "เหงา", file: "1.png", shots: 2 },
+          { { id: 1, name: "เหงา", file: "1.png", shots: 2 },
           { id: 2, name: "สวัสดีปีใหม่", file: "2.png", shots: 2 },
           { id: 3, name: ":คิดตะมาด", file: "3.png", shots: 2 },
           { id: 4, name: "ซานต้า", file: "4.png", shots: 2 },
           { id: 5, name: "รูปหล่อจ้า", file: "5.png", shots: 2 },
           { id: 6, name: "แซ่บอิหลี", file: "6.png", shots: 2 },
           { id: 7, name: "คมเข้มว่านชอบ", file: "7.png", shots: 2 },
-          { id: 8, name: "ตี๋", file: "8.png", shots: 2 },
+          { id: 8, name: "ตี๋", file: "8.png", shots: 2 }
         ];
       }
     }
@@ -371,6 +368,7 @@
 
           takePhoto(index);
 
+          // หน่วงแสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที
           showCapturedShotForDelay(index, () => {
             if (isCapturing) captureNext(index + 1);
           });
@@ -435,6 +433,7 @@
 
           takePhoto(index);
 
+          // หน่วงแสดงรูปที่ถ่ายใหม่เสร็จค้างไว้ 3 วินาทีก่อนกลับไปหน้าพรีวิว
           showCapturedShotForDelay(index, () => {
             showRetakeUI();
           });
@@ -589,30 +588,13 @@
     async function triggerPrint() {
       await renderFinalCanvas(true);
 
-      const canvas = document.getElementById('final-canvas');
-      const dataUrl = canvas.toDataURL('image/png');
+      setTimeout(() => {
+        window.print();
 
-      try {
-        const response = await fetch(`http://${MAC_IP_ADDRESS}:${PRINT_SERVER_PORT}/print`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ image: dataUrl }),
-        });
-
-        const result = await response.json();
-        if (!response.ok || !result.ok) {
-          throw new Error(result.error || 'ส่งคำสั่งพิมพ์ไม่สำเร็จ');
-        }
-
-        alert('ส่งรูปไปพิมพ์ที่เครื่องพิมพ์เรียบร้อยแล้ว');
-      } catch (err) {
-        console.error('Print bridge failed:', err);
-        alert('เชื่อมต่อตัวรับบน MacBook ไม่ได้: ' + err.message);
-      } finally {
-        await renderFinalCanvas(false);
-      }
+        setTimeout(() => {
+          renderFinalCanvas(false);
+        }, 1000);
+      }, 300);
     }
 
     async function downloadImage() {
@@ -642,4 +624,4 @@
     }
   </script>
 </body>
-</html>
+</html> 
