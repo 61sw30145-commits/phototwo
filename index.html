@@ -19,11 +19,9 @@
         padding: 0 !important;
         background: #fff !important;
       }
-      /* ซ่อนองค์ประกอบหน้าจอทั้งหมด */
       body * { 
         visibility: hidden !important; 
       }
-      /* แสดงเฉพาะพื้นที่รูปที่จะพิมพ์ */
       #print-area, #print-area *, #print-image-tag { 
         visibility: visible !important; 
       }
@@ -48,7 +46,6 @@
 
     #webcam { transform: scaleX(-1); }
 
-    /* มาร์กมุม 4 มุมสำหรับกรอบถ่ายรูป */
     .corner-mark {
       position: absolute;
       width: 20px;
@@ -57,10 +54,10 @@
       border-style: solid;
       pointer-events: none;
     }
-    .top-left { top: -2px; left: -2px; border-width: 3px 0 0 3px; }
-    .top-right { top: -2px; right: -2px; border-width: 3px 3px 0 0; }
-    .bottom-left { bottom: -2px; left: -2px; border-width: 0 0 3px 3px; }
-    .bottom-right { bottom: -2px; right: -2px; border-width: 0 3px 3px 0; }
+    .top-left { top: 8px; left: 8px; border-width: 3px 0 0 3px; }
+    .top-right { top: 8px; right: 8px; border-width: 3px 3px 0 0; }
+    .bottom-left { bottom: 8px; left: 8px; border-width: 0 0 3px 3px; }
+    .bottom-right { bottom: 8px; right: 8px; border-width: 0 3px 3px 0; }
   </style>
 </head>
 <body class="bg-stone-50 text-stone-800 font-sans min-h-screen flex flex-col items-center justify-center p-4 relative">
@@ -100,18 +97,19 @@
 
   <!-- Step 3: กล้อง & กำหนดพื้นที่รูปภาพ -->
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
-    <div id="webcam-container" class="relative w-full bg-black rounded-lg overflow-hidden shadow-sm flex items-center justify-center">
-      <video id="webcam" autoplay playsinline class="w-full h-auto object-contain"></video>
+    <!-- ล็อกกรอบกล้องให้เป็นสัดส่วนเดียวกับรูปที่ถ่ายและช่องในใบเสร็จ (65/50 = 975x750) -->
+    <div id="webcam-container" class="relative w-full aspect-[65/50] bg-black rounded-lg overflow-hidden shadow-sm">
+      <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
 
-      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
+      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที (ขนาดเท่ากรอบถ่ายจริง) -->
       <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
-        <img id="shot-preview-img" src="" alt="Captured Shot" class="w-full h-full object-contain">
+        <img id="shot-preview-img" src="" alt="Captured Shot" class="w-full h-full object-cover">
         <span id="shot-preview-label" class="absolute bottom-3 px-3 py-1 rounded-full bg-black/70 text-white text-xs font-medium">ถ่ายช็อตที่ 1 แล้ว</span>
       </div>
 
-      <!-- กรอบไกด์กำหนดตำแหน่งรูปถ่าย -->
-      <div id="camera-guide" class="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
-        <div id="guide-box" class="w-[85%] aspect-[65/50] border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] relative flex items-center justify-center transition-all duration-300 rounded-md">
+      <!-- กรอบไกด์เต็มพื้นที่กรอบกล้องจริง -->
+      <div id="camera-guide" class="absolute inset-0 pointer-events-none z-10">
+        <div id="guide-box" class="w-full h-full border-2 border-white/80 relative">
           <div class="corner-mark top-left"></div>
           <div class="corner-mark top-right"></div>
           <div class="corner-mark bottom-left"></div>
@@ -127,11 +125,9 @@
       <div class="flex flex-col items-center">
         <p class="text-xs text-stone-500 mb-2">แตะที่บริเวณภาพช็อตที่ต้องการถ่ายใหม่</p>
         
-        <!-- แสดงรูปแถบสำเร็จแบบใส่กรอบ -->
         <div class="relative w-full max-w-[220px] shadow-lg rounded-lg overflow-hidden border border-stone-200 bg-white">
           <canvas id="preview-framed-canvas" class="w-full h-auto block"></canvas>
           
-          <!-- เลเยอร์คลิกเลือกช็อตถ่ายใหม่ -->
           <div id="shot-click-overlays" class="absolute inset-0 pointer-events-auto">
             <div onclick="retakeSingleShot(0)" 
                  class="absolute left-[3.57%] w-[92.86%] top-[30.95%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
@@ -161,7 +157,6 @@
       <img id="print-image-tag" class="hidden" alt="Print Render">
     </div>
 
-    <!-- แผงตั้งค่าการพิมพ์ -->
     <div class="bg-white p-4 rounded-xl border border-stone-200 space-y-3">
       <div class="flex flex-col gap-2 pt-1">
         <button onclick="triggerPrint()" class="w-full py-3 bg-stone-800 text-white rounded-xl hover:bg-stone-700 transition font-medium flex items-center justify-center gap-2 text-base shadow-sm">
@@ -184,6 +179,13 @@
   </div>
 
   <script>
+    const SHOT_WIDTH = 975;
+    const SHOT_HEIGHT = 750;
+    const CANVAS_WIDTH = 1050;
+    const CANVAS_HEIGHT = 3150;
+    const MARGIN_X = 37.5;
+    const TOP_YS = [975, 1801.5];
+
     let currentStep = 1;
     let stepHistory = [1];
     let selectedFrame = null;
@@ -372,7 +374,6 @@
 
           takePhoto(index);
 
-          // หน่วงแสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที
           showCapturedShotForDelay(index, () => {
             if (isCapturing) captureNext(index + 1);
           });
@@ -386,11 +387,12 @@
 
       const vWidth = video.videoWidth;
       const vHeight = video.videoHeight;
+      if (!vWidth || !vHeight) return;
 
-      canvas.width = 975;
-      canvas.height = 750;
+      canvas.width = SHOT_WIDTH;
+      canvas.height = SHOT_HEIGHT;
 
-      const targetRatio = 975 / 750;
+      const targetRatio = SHOT_WIDTH / SHOT_HEIGHT;
       const videoRatio = vWidth / vHeight;
 
       let cropWidth, cropHeight, startX, startY;
@@ -437,7 +439,6 @@
 
           takePhoto(index);
 
-          // หน่วงแสดงรูปที่ถ่ายใหม่เสร็จค้างไว้ 3 วินาทีก่อนกลับไปหน้าพรีวิว
           showCapturedShotForDelay(index, () => {
             showRetakeUI();
           });
@@ -454,22 +455,17 @@
       const previewCanvas = document.getElementById('preview-framed-canvas');
       const ctx = previewCanvas.getContext('2d');
 
-      previewCanvas.width = 1050;
-      previewCanvas.height = 3150;
+      previewCanvas.width = CANVAS_WIDTH;
+      previewCanvas.height = CANVAS_HEIGHT;
 
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
 
       const rawImages = await Promise.all(capturedImages.map(imgSrc => loadImage(imgSrc)));
 
-      const frameWidth = 975;
-      const frameHeight = 750;
-      const marginX = 37.5;
-      const topYs = [975, 1801.5];
-
       rawImages.forEach((img, i) => {
         if (img) {
-          ctx.drawImage(img, marginX, topYs[i], frameWidth, frameHeight);
+          ctx.drawImage(img, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
         }
       });
 
@@ -553,8 +549,8 @@
       const canvas = document.getElementById('final-canvas');
       const ctx = canvas.getContext('2d');
 
-      canvas.width = 1050; 
-      canvas.height = 3150;
+      canvas.width = CANVAS_WIDTH; 
+      canvas.height = CANVAS_HEIGHT;
 
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -562,16 +558,10 @@
       try {
         const rawImages = await Promise.all(capturedImages.map(imgSrc => loadImage(imgSrc)));
 
-        const frameWidth = 975;
-        const frameHeight = 750;
-        const marginX = 37.5;
-
-        const topYs = [975, 1801.5];
-
         rawImages.forEach((img, i) => {
           if (img) {
             const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.35) : img;
-            ctx.drawImage(photoToDraw, marginX, topYs[i], frameWidth, frameHeight);
+            ctx.drawImage(photoToDraw, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
           }
         });
 
@@ -628,4 +618,4 @@
     }
   </script>
 </body>
-</html> 
+</html>
