@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Receipt Photo Booth </title>
+  <title>Receipt Photo Booth</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MediaPipe Hands สำหรับตรวจจับมือ -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style id="dynamic-print-style">
     /* -------------------------------------------------- */
     /* พิมพ์ */
@@ -97,11 +99,19 @@
 
   <!-- Step 3: กล้อง & กำหนดพื้นที่รูปภาพ -->
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
+    <!-- แถบสถานะสำหรับจัดผม & ชู 5 นิ้ว -->
+    <div id="gesture-guide-banner" class="hidden bg-white border border-stone-200 rounded-xl p-3 shadow-sm space-y-2">
+      <p id="gesture-status-text" class="text-sm font-medium text-stone-700">จัดผมให้เรียบร้อย แล้วชู 5 นิ้ว 🖐 เพื่อเริ่มถ่าย</p>
+      <div class="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
+        <div id="gesture-progress-bar" class="h-full bg-stone-800 transition-all duration-100 w-0"></div>
+      </div>
+    </div>
+
     <!-- ล็อกกรอบกล้องให้เป็นสัดส่วนเดียวกับรูปที่ถ่ายและช่องในใบเสร็จ (65/50 = 975x750) -->
     <div id="webcam-container" class="relative w-full aspect-[65/50] bg-black rounded-lg overflow-hidden shadow-sm">
       <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
 
-      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที (ขนาดเท่ากรอบถ่ายจริง) -->
+      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
       <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
         <img id="shot-preview-img" src="" alt="Captured Shot" class="w-full h-full object-cover">
         <span id="shot-preview-label" class="absolute bottom-3 px-3 py-1 rounded-full bg-black/70 text-white text-xs font-medium">ถ่ายช็อตที่ 1 แล้ว</span>
@@ -118,6 +128,13 @@
       </div>
 
       <div id="countdown" class="absolute inset-0 flex items-center justify-center text-6xl font-bold text-white bg-black/40 hidden z-30">3</div>
+    </div>
+
+    <!-- ปุ่มสำรองเผื่อกล้องตรวจจับมือไม่ทัน / อยากกดเอง -->
+    <div id="manual-start-wrapper" class="hidden">
+      <button onclick="triggerCaptureFromReady()" class="text-xs text-stone-400 hover:text-stone-700 underline">
+        หรือกดที่นี่เพื่อเริ่มถ่ายเลย
+      </button>
     </div>
 
     <!-- แผงควบคุมและแสดงพรีวิวภาพสำเร็จใส่กรอบ -->
@@ -197,6 +214,13 @@
     let isCapturing = false;
     let mediaStream = null;
 
+    // ตัวแปรสำหรับระบบตรวจจับมือ 5 นิ้ว
+    let handsDetector = null;
+    let isWaitingForHand = false;
+    let handLoopId = null;
+    let fiveFingerHoldStart = null;
+    const HOLD_DURATION_MS = 1000; // ชู 5 นิ้วค้างไว้ 1 วินาทีเพื่อเริ่มถ่าย
+
     async function loadConfig() {
       try {
         const res = await fetch('config.json');
@@ -222,6 +246,113 @@
     }
     loadConfig();
 
+    // เริ่มต้น MediaPipe Hands
+    function initHandDetector() {
+      if (handsDetector || typeof Hands === 'undefined') return;
+      handsDetector = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+      handsDetector.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.6
+      });
+      handsDetector.onResults(onHandResults);
+    }
+
+    // ฟังก์ชันนับจำนวนนิ้วที่ชูขึ้นมา
+    function countExtendedFingers(landmarks) {
+      let count = 0;
+
+      // นิ้วชี้, กลาง, นาง, ก้อย (เช็กว่าปลายนิ้วอยู่สูงกว่าข้อนิ้วกลาง)
+      const fingerTips = [8, 12, 16, 20];
+      const fingerPips = [6, 10, 14, 18];
+      for (let i = 0; i < 4; i++) {
+        if (landmarks[fingerTips[i]].y < landmarks[fingerPips[i]].y) {
+          count++;
+        }
+      }
+
+      // นิ้วโป้ง (เช็กระยะห่างแนวนอนจากข้อโคนนิ้วก้อย เพื่อรองรับทั้งมือซ้ายและมือขวา)
+      const thumbTipDist = Math.abs(landmarks[4].x - landmarks[17].x);
+      const thumbIpDist = Math.abs(landmarks[3].x - landmarks[17].x);
+      if (thumbTipDist > thumbIpDist * 1.1) {
+        count++;
+      }
+
+      return count;
+    }
+
+    function onHandResults(results) {
+      if (!isWaitingForHand) return;
+
+      const statusText = document.getElementById('gesture-status-text');
+      const progressBar = document.getElementById('gesture-progress-bar');
+
+      let fingers = 0;
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        fingers = countExtendedFingers(results.multiHandLandmarks[0]);
+      }
+
+      if (fingers === 5) {
+        if (!fiveFingerHoldStart) {
+          fiveFingerHoldStart = Date.now();
+        }
+        const elapsed = Date.now() - fiveFingerHoldStart;
+        const pct = Math.min(100, (elapsed / HOLD_DURATION_MS) * 100);
+        progressBar.style.width = `${pct}%`;
+        statusText.innerText = `เยี่ยมเลย! ชูค้างไว้อีกนิด... (${fingers}/5 นิ้ว)`;
+
+        if (elapsed >= HOLD_DURATION_MS) {
+          triggerCaptureFromReady();
+        }
+      } else {
+        fiveFingerHoldStart = null;
+        progressBar.style.width = '0%';
+        if (fingers > 0) {
+          statusText.innerText = `ตรวจพบ ${fingers} นิ้ว — แบมือให้ครบ 5 นิ้วเพื่อเริ่มถ่าย`;
+        } else {
+          statusText.innerText = `จัดผมให้เรียบร้อย แล้วชู 5 นิ้ว 🖐 เพื่อเริ่มถ่าย`;
+        }
+      }
+    }
+
+    async function runHandDetectionLoop() {
+      if (!isWaitingForHand) return;
+      const video = document.getElementById('webcam');
+      if (video && video.readyState >= 2 && handsDetector) {
+        try {
+          await handsDetector.send({ image: video });
+        } catch (e) {
+          // ข้ามเฟรมหากมีข้อผิดพลาดชั่วคราว
+        }
+      }
+      if (isWaitingForHand) {
+        handLoopId = requestAnimationFrame(runHandDetectionLoop);
+      }
+    }
+
+    function stopWaitingForHand() {
+      isWaitingForHand = false;
+      fiveFingerHoldStart = null;
+      if (handLoopId) {
+        cancelAnimationFrame(handLoopId);
+        handLoopId = null;
+      }
+      document.getElementById('gesture-guide-banner').classList.add('hidden');
+      document.getElementById('manual-start-wrapper').classList.add('hidden');
+      document.getElementById('gesture-progress-bar').style.width = '0%';
+    }
+
+    function triggerCaptureFromReady() {
+      if (!isWaitingForHand && isCapturing) return;
+      stopWaitingForHand();
+      capturedImages = new Array(targetShotCount).fill(null);
+      isCapturing = true;
+      captureNext(0);
+    }
+
     function selectShotCount(count) {
       targetShotCount = count;
       capturedImages = new Array(count).fill(null);
@@ -230,6 +361,7 @@
 
     function goToStep(step, isBack = false) {
       if (isCapturing) stopCapture();
+      stopWaitingForHand();
 
       if (currentStep === 3 && step !== 3) {
         stopCamera();
@@ -253,7 +385,7 @@
       if (step === 2) renderFrames();
       if (step === 3) {
         if (!capturedImages[0]) {
-          startCameraAndCapture();
+          startCameraForHairCheck();
         } else {
           showRetakeUI();
         }
@@ -292,12 +424,14 @@
 
     function stopCapture() {
       isCapturing = false;
+      stopWaitingForHand();
       if (captureTimer) clearInterval(captureTimer);
       hideShotPreview();
       document.getElementById('countdown').classList.add('hidden');
     }
 
     function stopCamera() {
+      stopWaitingForHand();
       if (mediaStream) {
         mediaStream.getTracks().forEach(track => track.stop());
         mediaStream = null;
@@ -328,7 +462,8 @@
       goToStep(3);
     }
 
-    async function startCameraAndCapture() {
+    // เปิดกล้องให้จัดผมก่อน แล้วรอชู 5 นิ้วเพื่อเริ่มถ่ายรูปแรก
+    async function startCameraForHairCheck() {
       try {
         if (!mediaStream) {
           mediaStream = await navigator.mediaDevices.getUserMedia({ 
@@ -343,13 +478,17 @@
         document.getElementById('retake-controls').classList.add('hidden');
         document.getElementById('camera-guide').classList.remove('hidden');
 
-        setTimeout(() => {
-          capturedImages = new Array(targetShotCount).fill(null);
-          isCapturing = true;
-          captureNext(0);
-        }, 1000);
+        // แสดงแถบแนะนำจัดผมและชู 5 นิ้ว
+        document.getElementById('gesture-guide-banner').classList.remove('hidden');
+        document.getElementById('manual-start-wrapper').classList.remove('hidden');
+        document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วชู 5 นิ้ว 🖐 เพื่อเริ่มถ่าย';
+
+        initHandDetector();
+        isWaitingForHand = true;
+        fiveFingerHoldStart = null;
+        runHandDetectionLoop();
       } catch (err) {
-        alert("ไม่สามารถเข้าถึงกล้องได้ กรุณ่อนุญาตสิทธิ์การใช้กล้อง");
+        alert("ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตสิทธิ์การใช้กล้อง");
       }
     }
 
@@ -419,6 +558,7 @@
     }
 
     function retakeSingleShot(index) {
+      stopWaitingForHand();
       isCapturing = true;
       hideShotPreview();
       document.getElementById('webcam-container').classList.remove('hidden');
@@ -449,6 +589,7 @@
 
     async function showRetakeUI() {
       isCapturing = false;
+      stopWaitingForHand();
       hideShotPreview();
       document.getElementById('camera-guide').classList.add('hidden');
       document.getElementById('webcam-container').classList.add('hidden');
