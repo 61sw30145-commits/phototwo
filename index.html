@@ -47,6 +47,7 @@
     }
 
     #webcam { transform: scaleX(-1); }
+    #halftone-live-canvas { transform: scaleX(-1); }
 
     .corner-mark {
       position: absolute;
@@ -101,7 +102,12 @@
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
     <!-- แถบสถานะสำหรับจัดผม & ชู 5 นิ้วในกรอบ -->
     <div id="gesture-guide-banner" class="hidden bg-white border border-stone-200 rounded-xl p-3 shadow-sm space-y-2">
-      <p id="gesture-status-text" class="text-sm font-medium text-stone-700">จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ</p>
+      <div class="flex items-center justify-between gap-2">
+        <p id="gesture-status-text" class="text-sm font-medium text-stone-700 text-left">จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ</p>
+        <button id="toggle-live-halftone-btn" onclick="toggleLiveHalftone()" class="shrink-0 px-2.5 py-1 text-xs rounded-full border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 font-medium transition">
+          ฮาฟโทน: เปิด
+        </button>
+      </div>
       <div class="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
         <div id="gesture-progress-bar" class="h-full bg-stone-800 transition-all duration-100 w-0"></div>
       </div>
@@ -110,6 +116,8 @@
     <!-- ล็อกกรอบกล้องให้เป็นสัดส่วนเดียวกับรูปที่ถ่ายและช่องในใบเสร็จ (65/50 = 975x750) -->
     <div id="webcam-container" class="relative w-full aspect-[65/50] bg-black rounded-lg overflow-hidden shadow-sm">
       <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
+      <!-- แสดงภาพกล้องแบบฮาฟโทนสดตอนถ่าย -->
+      <canvas id="halftone-live-canvas" class="absolute inset-0 w-full h-full object-cover z-[5] pointer-events-none"></canvas>
 
       <!-- กรอบชูมือ (มุมบนซ้ายมือของคนถ่าย = ขวาของจอที่กลับด้านกระจก) -->
       <div id="hand-trigger-zone" class="hidden absolute top-3 right-3 w-[25%] h-[38%] z-20 pointer-events-none rounded-xl border-2 border-dashed border-white/85 bg-black/20 flex flex-col items-center justify-between p-1.5 transition-colors duration-200">
@@ -220,6 +228,14 @@
     let isCapturing = false;
     let mediaStream = null;
 
+    // ตัวแปรสำหรับแสดงฮาฟโทนสดตอนถ่าย
+    let liveHalftoneEnabled = true;
+    let liveHalftoneRafId = null;
+    let lastLiveHalftoneTime = 0;
+    const LIVE_HALFTONE_INTERVAL_MS = 70; // ~14 fps ให้ลื่นไม่กิน CPU เกินไป
+    const liveSampleCanvas = document.createElement('canvas');
+    const liveSampleCtx = liveSampleCanvas.getContext('2d', { willReadFrequently: true });
+
     // ตัวแปรสำหรับระบบตรวจจับมือ 5 นิ้วในกรอบ
     let handsDetector = null;
     let isWaitingForHand = false;
@@ -261,6 +277,121 @@
       }
     }
     loadConfig();
+
+    function toggleLiveHalftone() {
+      liveHalftoneEnabled = !liveHalftoneEnabled;
+      const btn = document.getElementById('toggle-live-halftone-btn');
+      const liveCanvas = document.getElementById('halftone-live-canvas');
+
+      if (btn) {
+        btn.innerText = liveHalftoneEnabled ? 'ฮาฟโทน: เปิด' : 'ฮาฟโทน: ปิด';
+      }
+      if (liveCanvas) {
+        liveCanvas.classList.toggle('hidden', !liveHalftoneEnabled);
+      }
+      if (liveHalftoneEnabled && currentStep === 3 && mediaStream) {
+        startLiveHalftone();
+      } else if (!liveHalftoneEnabled) {
+        stopLiveHalftone();
+      }
+    }
+
+    function renderLiveHalftoneFrame() {
+      const video = document.getElementById('webcam');
+      const liveCanvas = document.getElementById('halftone-live-canvas');
+      if (!video || !liveCanvas || !liveHalftoneEnabled || video.readyState < 2) return;
+
+      const targetW = 325;
+      const targetH = 250;
+      if (liveCanvas.width !== targetW || liveCanvas.height !== targetH) {
+        liveCanvas.width = targetW;
+        liveCanvas.height = targetH;
+      }
+
+      const vWidth = video.videoWidth;
+      const vHeight = video.videoHeight;
+      const targetRatio = SHOT_WIDTH / SHOT_HEIGHT;
+      const videoRatio = vWidth / vHeight;
+
+      let cropWidth, cropHeight, startX, startY;
+      if (videoRatio > targetRatio) {
+        cropHeight = vHeight;
+        cropWidth = vHeight * targetRatio;
+        startX = (vWidth - cropWidth) / 2;
+        startY = 0;
+      } else {
+        cropWidth = vWidth;
+        cropHeight = vWidth / targetRatio;
+        startX = 0;
+        startY = (vHeight - cropHeight) / 2;
+      }
+
+      const gridSize = 6; // หยาบขึ้นจาก 4 เพื่อลดจุดซ้อนกันตอนดูสด
+      const cols = Math.ceil(targetW / gridSize);
+      const rows = Math.ceil(targetH / gridSize);
+      liveSampleCanvas.width = cols;
+      liveSampleCanvas.height = rows;
+
+      liveSampleCtx.drawImage(video, startX, startY, cropWidth, cropHeight, 0, 0, cols, rows);
+      const data = liveSampleCtx.getImageData(0, 0, cols, rows).data;
+
+      let sumLum = 0;
+      const lumBuf = new Float32Array(cols * rows);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        lumBuf[p] = lum;
+        sumLum += lum;
+      }
+
+      const avgLum = sumLum / lumBuf.length;
+      const gain = Math.max(0.7, Math.min(1.85, 148 / Math.max(25, avgLum)));
+
+      const ctx = liveCanvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.fillStyle = '#000000';
+
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          let b = lumBuf[y * cols + x] * gain;
+          b = ((b - 128) * 1.05) + 128;
+          b = Math.max(0, Math.min(255, b));
+          const darkness = Math.max(0, Math.min(0.82, 1 - Math.pow(b / 255, 1.08)));
+
+          if (darkness > 0.06) {
+            const radius = darkness * (gridSize * 0.38);
+            ctx.beginPath();
+            ctx.arc(x * gridSize + gridSize / 2, y * gridSize + gridSize / 2, radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    function liveHalftoneLoop(now) {
+      if (!liveHalftoneEnabled || currentStep !== 3) return;
+      if (now - lastLiveHalftoneTime >= LIVE_HALFTONE_INTERVAL_MS) {
+        lastLiveHalftoneTime = now;
+        renderLiveHalftoneFrame();
+      }
+      liveHalftoneRafId = requestAnimationFrame(liveHalftoneLoop);
+    }
+
+    function startLiveHalftone() {
+      stopLiveHalftone();
+      const liveCanvas = document.getElementById('halftone-live-canvas');
+      if (!liveCanvas || !liveHalftoneEnabled) return;
+      liveCanvas.classList.remove('hidden');
+      lastLiveHalftoneTime = 0;
+      liveHalftoneRafId = requestAnimationFrame(liveHalftoneLoop);
+    }
+
+    function stopLiveHalftone() {
+      if (liveHalftoneRafId) {
+        cancelAnimationFrame(liveHalftoneRafId);
+        liveHalftoneRafId = null;
+      }
+    }
 
     function initHandDetector() {
       if (handsDetector || typeof Hands === 'undefined') return;
@@ -471,6 +602,7 @@
       stopWaitingForHand();
 
       if (currentStep === 3 && step !== 3) {
+        stopLiveHalftone();
         stopCamera();
       }
 
@@ -518,9 +650,15 @@
       const imgEl = document.getElementById('shot-preview-img');
       const labelEl = document.getElementById('shot-preview-label');
 
-      imgEl.src = capturedImages[index];
-      labelEl.innerText = `ถ่ายช็อตที่ ${index + 1} แล้ว`;
-      overlay.classList.remove('hidden');
+      const rawImg = new Image();
+      rawImg.onload = () => {
+        imgEl.src = liveHalftoneEnabled
+          ? createDitheredImage(rawImg, 1.0, 1.05, 5).toDataURL('image/png')
+          : capturedImages[index];
+        labelEl.innerText = `ถ่ายช็อตที่ ${index + 1} แล้ว`;
+        overlay.classList.remove('hidden');
+      };
+      rawImg.src = capturedImages[index];
 
       if (shotPreviewTimeout) clearTimeout(shotPreviewTimeout);
       shotPreviewTimeout = setTimeout(() => {
@@ -538,6 +676,7 @@
     }
 
     function stopCamera() {
+      stopLiveHalftone();
       stopWaitingForHand();
       if (mediaStream) {
         mediaStream.getTracks().forEach(track => track.stop());
@@ -588,6 +727,8 @@
         document.getElementById('gesture-guide-banner').classList.remove('hidden');
         document.getElementById('manual-start-wrapper').classList.remove('hidden');
         document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ';
+
+        startLiveHalftone();
 
         lastTriggerResetAt = Date.now();
         initHandDetector();
@@ -671,6 +812,7 @@
       document.getElementById('webcam-container').classList.remove('hidden');
       document.getElementById('retake-controls').classList.add('hidden');
       document.getElementById('camera-guide').classList.remove('hidden');
+      startLiveHalftone();
 
       let count = 3;
       const cdEl = document.getElementById('countdown');
@@ -696,6 +838,7 @@
 
     async function showRetakeUI() {
       isCapturing = false;
+      stopLiveHalftone();
       stopWaitingForHand();
       hideShotPreview();
       document.getElementById('camera-guide').classList.add('hidden');
@@ -714,7 +857,8 @@
 
       rawImages.forEach((img, i) => {
         if (img) {
-          ctx.drawImage(img, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
+          const drawImg = liveHalftoneEnabled ? createDitheredImage(img, 1.0, 1.05, 5) : img;
+          ctx.drawImage(drawImg, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
         }
       });
 
@@ -736,8 +880,8 @@
       });
     }
 
-    // ฮาฟโทนละเอียดขึ้น + ปรับสมดุลแสง (มืด/จ้าเกินไป) เพื่อรักษาโครงหน้าและมิติแสงเงา
-    function createDitheredImage(imgElement, scale = 1.0, contrast = 1.08) {
+    // ฮาฟโทนหยาบขึ้นเล็กน้อย + ปรับสมดุลแสง เพื่อลดโอกาสพิมพ์ออกมามีแทบดำตัน
+    function createDitheredImage(imgElement, scale = 1.0, contrast = 1.05, gridSize = 5) {
       const canvas = document.createElement('canvas');
       canvas.width = imgElement.width;
       canvas.height = imgElement.height;
@@ -749,7 +893,6 @@
       const tempCanvas = document.createElement('canvas');
       const tempCtx = tempCanvas.getContext('2d');
 
-      const gridSize = 3; // เล็กและถี่ขึ้นจากเดิม (6) เพื่อเก็บรายละเอียดใบหน้า
       const cols = Math.ceil(canvas.width / gridSize);
       const rows = Math.ceil(canvas.height / gridSize);
 
@@ -760,7 +903,6 @@
       const imgData = tempCtx.getImageData(0, 0, cols, rows);
       const data = imgData.data;
 
-      // คำนวณความสว่างเฉลี่ยทั้งภาพ เพื่อชดเชยแสงมืด/จ้าเกินไปและระยะไกล
       let sumLum = 0;
       const lumBuffer = new Float32Array(cols * rows);
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
@@ -769,10 +911,9 @@
         sumLum += lum;
       }
       const avgLum = sumLum / lumBuffer.length;
-      const targetMid = 138;
-      const exposureGain = Math.max(0.65, Math.min(1.85, targetMid / Math.max(25, avgLum)));
+      const targetMid = 148;
+      const exposureGain = Math.max(0.7, Math.min(1.85, targetMid / Math.max(25, avgLum)));
 
-      // Bayer 4x4 threshold สำหรับไล่โทนแสงเงาและลดจุดทึบตัน
       const bayer4 = [
         [0, 8, 2, 10],
         [12, 4, 14, 6],
@@ -786,24 +927,21 @@
         for (let x = 0; x < cols; x++) {
           let brightness = lumBuffer[y * cols + x] * exposureGain;
 
-          // บีบไฮไลต์/เงาเล็กน้อยให้ยังเห็นมิติความลึกตื้นของใบหน้า
           brightness = ((brightness - 128) * contrast) + 128;
           brightness = Math.max(0, Math.min(255, brightness));
 
           let normBrightness = brightness / 255;
           normBrightness = Math.pow(normBrightness, 1.08);
 
-          // กันเงาสนิทและไฮไลต์จ้าเกินไปไม่ให้กลืนเป็นแผ่นเดียว
-          const darkness = Math.max(0, Math.min(0.92, 1 - normBrightness));
+          const darkness = Math.max(0, Math.min(0.82, 1 - normBrightness));
           const threshold = (bayer4[y & 3][x & 3] + 0.5) / 16;
 
-          if (darkness > 0.05) {
+          if (darkness > 0.06) {
             const centerX = x * gridSize + gridSize / 2;
             const centerY = y * gridSize + gridSize / 2;
 
-            // จำกัดขนาดจุดสูงสุดเพื่อไม่ให้จุดชนกันจนเสียโครงหน้า
-            const maxRadius = gridSize * 0.44;
-            const bayerMod = 0.85 + 0.25 * (1 - threshold);
+            const maxRadius = gridSize * 0.38;
+            const bayerMod = 0.8 + 0.22 * (1 - threshold);
             const radius = Math.min(maxRadius, darkness * maxRadius * bayerMod);
 
             ctx.beginPath();
@@ -831,7 +969,7 @@
 
         rawImages.forEach((img, i) => {
           if (img) {
-            const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.08) : img;
+            const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.05, 5) : img;
             ctx.drawImage(photoToDraw, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
           }
         });
