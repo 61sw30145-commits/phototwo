@@ -100,10 +100,10 @@
 
   <!-- Step 3: กล้อง & กำหนดพื้นที่รูปภาพ -->
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
-    <!-- แถบสถานะสำหรับจัดผม & ชู 5 นิ้วในกรอบ -->
+    <!-- แถบสถานะสำหรับจัดผม & ชู 5 นิ้วตรงไหนก็ได้ -->
     <div id="gesture-guide-banner" class="hidden bg-white border border-stone-200 rounded-xl p-3 shadow-sm space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <p id="gesture-status-text" class="text-sm font-medium text-stone-700 text-left">จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ</p>
+        <p id="gesture-status-text" class="text-sm font-medium text-stone-700 text-left">จัดผมให้เรียบร้อย แล้วชูมือครบ 5 นิ้วตรงไหนก็ได้เพื่อเริ่มถ่าย</p>
         <button id="toggle-live-halftone-btn" onclick="toggleLiveHalftone()" class="shrink-0 px-2.5 py-1 text-xs rounded-full border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 font-medium transition">
           ฮาฟโทน: เปิด
         </button>
@@ -118,12 +118,6 @@
       <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
       <!-- แสดงภาพกล้องแบบฮาฟโทนสดตอนถ่าย -->
       <canvas id="halftone-live-canvas" class="absolute inset-0 w-full h-full object-cover z-[5] pointer-events-none"></canvas>
-
-      <!-- กรอบชูมือ (มุมบนซ้ายมือของคนถ่าย = ขวาของจอที่กลับด้านกระจก) -->
-      <div id="hand-trigger-zone" class="hidden absolute top-3 right-3 w-[25%] h-[38%] z-20 pointer-events-none rounded-xl border-2 border-dashed border-white/85 bg-black/20 flex flex-col items-center justify-between p-1.5 transition-colors duration-200">
-        <span class="text-[10px] leading-tight text-white bg-black/65 px-1.5 py-0.5 rounded-full">ชู 5 นิ้วในกรอบ</span>
-        <span id="hand-zone-debug" class="text-[9px] text-white bg-black/65 px-1.5 py-0.5 rounded-full font-mono">0/5 ในกรอบ</span>
-      </div>
 
       <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
       <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
@@ -232,11 +226,11 @@
     let liveHalftoneEnabled = true;
     let liveHalftoneRafId = null;
     let lastLiveHalftoneTime = 0;
-    const LIVE_HALFTONE_INTERVAL_MS = 70; // ~14 fps ให้ลื่นไม่กิน CPU เกินไป
+    const LIVE_HALFTONE_INTERVAL_MS = 70;
     const liveSampleCanvas = document.createElement('canvas');
     const liveSampleCtx = liveSampleCanvas.getContext('2d', { willReadFrequently: true });
 
-    // ตัวแปรสำหรับระบบตรวจจับมือ 5 นิ้วในกรอบ
+    // ตัวแปรสำหรับระบบตรวจจับมือ 5 นิ้ว (ชูตรงไหนก็ได้ในเฟรม)
     let handsDetector = null;
     let isWaitingForHand = false;
     let handLoopId = null;
@@ -244,14 +238,6 @@
     let lastTriggerResetAt = 0;
     const HOLD_DURATION_MS = 1000;
     const TRIGGER_COOLDOWN_MS = 800;
-
-    // พิกัดอ้างอิงตามภาพก่อนกลับด้านกระจก (ตรงกับมุมบนซ้ายมือของคนถ่าย = ขวาของจอ)
-    const TRIGGER_ZONE = {
-      minX: 0.02,
-      maxX: 0.28,
-      minY: 0.04,
-      maxY: 0.44
-    };
 
     async function loadConfig() {
       try {
@@ -326,7 +312,7 @@
         startY = (vHeight - cropHeight) / 2;
       }
 
-      const gridSize = 6; // หยาบขึ้นจาก 4 เพื่อลดจุดซ้อนกันตอนดูสด
+      const gridSize = 6;
       const cols = Math.ceil(targetW / gridSize);
       const rows = Math.ceil(targetH / gridSize);
       liveSampleCanvas.width = cols;
@@ -427,68 +413,18 @@
       return count;
     }
 
-    function getPalmCenter(landmarks) {
-      const palmIndices = [0, 5, 9, 13, 17];
-      let sumX = 0, sumY = 0;
-      for (const idx of palmIndices) {
-        sumX += landmarks[idx].x;
-        sumY += landmarks[idx].y;
-      }
-      return {
-        x: sumX / palmIndices.length,
-        y: sumY / palmIndices.length
-      };
-    }
-
-    function isPointInZone(pt, zone) {
-      return (
-        pt.x >= zone.minX &&
-        pt.x <= zone.maxX &&
-        pt.y >= zone.minY &&
-        pt.y <= zone.maxY
-      );
-    }
-
-    function countTipsInZone(landmarks, zone) {
-      const tipIndices = [4, 8, 12, 16, 20];
-      let inside = 0;
-      for (const idx of tipIndices) {
-        if (isPointInZone(landmarks[idx], zone)) {
-          inside++;
-        }
-      }
-      return inside;
-    }
-
     function isHandSpreadProperly(landmarks) {
       const palmSize = Math.hypot(
         landmarks[9].x - landmarks[0].x,
         landmarks[9].y - landmarks[0].y
       );
-      if (palmSize < 0.05) return false;
+      if (palmSize < 0.045) return false;
 
       const tipSpread = Math.hypot(
         landmarks[20].x - landmarks[8].x,
         landmarks[20].y - landmarks[8].y
       );
-      return tipSpread / palmSize > 0.72;
-    }
-
-    function setZoneVisualState(state) {
-      const zoneEl = document.getElementById('hand-trigger-zone');
-      if (!zoneEl) return;
-      zoneEl.classList.remove(
-        'border-white/85', 'bg-black/20',
-        'border-amber-300', 'bg-amber-500/20',
-        'border-emerald-400', 'bg-emerald-500/25'
-      );
-      if (state === 'ready') {
-        zoneEl.classList.add('border-emerald-400', 'bg-emerald-500/25');
-      } else if (state === 'partial') {
-        zoneEl.classList.add('border-amber-300', 'bg-amber-500/20');
-      } else {
-        zoneEl.classList.add('border-white/85', 'bg-black/20');
-      }
+      return tipSpread / palmSize > 0.68;
     }
 
     function onHandResults(results) {
@@ -496,40 +432,30 @@
 
       const statusText = document.getElementById('gesture-status-text');
       const progressBar = document.getElementById('gesture-progress-bar');
-      const zoneDebug = document.getElementById('hand-zone-debug');
 
       if (Date.now() - lastTriggerResetAt < TRIGGER_COOLDOWN_MS) {
         return;
       }
 
-      let validFiveInZone = false;
+      let validFiveHand = false;
       let fingers = 0;
-      let tipsInZone = 0;
-      let palmInZone = false;
       let spreadOk = false;
 
       if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
         const lm = results.multiHandLandmarks[0];
-        const palm = getPalmCenter(lm);
-        palmInZone = isPointInZone(palm, TRIGGER_ZONE);
-        tipsInZone = countTipsInZone(lm, TRIGGER_ZONE);
         fingers = countExtendedFingers(lm);
         spreadOk = isHandSpreadProperly(lm);
-
-        validFiveInZone = palmInZone && tipsInZone >= 3 && fingers === 5 && spreadOk;
+        validFiveHand = fingers === 5 && spreadOk;
       }
 
-      if (zoneDebug) zoneDebug.innerText = `${tipsInZone}/5 ในกรอบ`;
-
-      if (validFiveInZone) {
-        setZoneVisualState('ready');
+      if (validFiveHand) {
         if (!fiveFingerHoldStart) {
           fiveFingerHoldStart = Date.now();
         }
         const elapsed = Date.now() - fiveFingerHoldStart;
         const pct = Math.min(100, (elapsed / HOLD_DURATION_MS) * 100);
         progressBar.style.width = `${pct}%`;
-        statusText.innerText = `ตรงกรอบแล้ว! ค้างไว้อีกนิดเพื่อเริ่มถ่าย...`;
+        statusText.innerText = `ตรวจพบ 5 นิ้วแล้ว! ค้างไว้อีกนิดเพื่อเริ่มถ่าย...`;
 
         if (elapsed >= HOLD_DURATION_MS) {
           triggerCaptureFromReady();
@@ -538,18 +464,12 @@
         fiveFingerHoldStart = null;
         progressBar.style.width = '0%';
 
-        if (palmInZone && fingers > 0) {
-          setZoneVisualState('partial');
-          if (tipsInZone < 3) {
-            statusText.innerText = `ขยับนิ้วให้เข้ากรอบมากขึ้น (${tipsInZone}/5)`;
-          } else if (!spreadOk) {
-            statusText.innerText = `กางนิ้วให้กว้างขึ้นอีกนิด (${fingers}/5)`;
-          } else {
-            statusText.innerText = `แบมือให้ครบ 5 นิ้วในกรอบ (${fingers}/5)`;
-          }
+        if (fingers > 0) {
+          statusText.innerText = !spreadOk
+            ? `กางนิ้วให้กว้างขึ้นอีกนิด (${fingers}/5)`
+            : `แบมือให้ครบ 5 นิ้วเพื่อเริ่มถ่าย (${fingers}/5)`;
         } else {
-          setZoneVisualState('idle');
-          statusText.innerText = `จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ`;
+          statusText.innerText = `จัดผมให้เรียบร้อย แล้วชูมือครบ 5 นิ้วตรงไหนก็ได้เพื่อเริ่มถ่าย`;
         }
       }
     }
@@ -576,11 +496,9 @@
         cancelAnimationFrame(handLoopId);
         handLoopId = null;
       }
-      document.getElementById('hand-trigger-zone').classList.add('hidden');
       document.getElementById('gesture-guide-banner').classList.add('hidden');
       document.getElementById('manual-start-wrapper').classList.add('hidden');
       document.getElementById('gesture-progress-bar').style.width = '0%';
-      setZoneVisualState('idle');
     }
 
     function triggerCaptureFromReady() {
@@ -723,10 +641,9 @@
         document.getElementById('retake-controls').classList.add('hidden');
         document.getElementById('camera-guide').classList.remove('hidden');
 
-        document.getElementById('hand-trigger-zone').classList.remove('hidden');
         document.getElementById('gesture-guide-banner').classList.remove('hidden');
         document.getElementById('manual-start-wrapper').classList.remove('hidden');
-        document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ';
+        document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วชูมือครบ 5 นิ้วตรงไหนก็ได้เพื่อเริ่มถ่าย';
 
         startLiveHalftone();
 
