@@ -238,14 +238,6 @@
     let lastVideoTime = -1;
     let openHandStartTime = null;
 
-    const HAND_CONNECTIONS = [
-      [0, 1], [1, 2], [2, 3], [3, 4],
-      [0, 5], [5, 6], [6, 7], [7, 8],
-      [5, 9], [9, 10], [10, 11], [11, 12],
-      [9, 13], [13, 14], [14, 15], [15, 16],
-      [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]
-    ];
-
     async function loadConfig() {
       try {
         const res = await fetch('config.json');
@@ -315,7 +307,6 @@
       const wrist = landmarks[0];
       const palmScale = dist(wrist, landmarks[9]) || 0.001;
 
-      // 4 นิ้วหลัก: tip ต้องไกลจากข้อมือมากกว่า pip และกางพอสมควร
       const fingers = [
         [8, 6],   // ชี้
         [12, 10], // กลาง
@@ -332,7 +323,6 @@
         }
       }
 
-      // นิ้วโป้ง: เทียบระยะ tip (4) กับโคนนิ้วก้อย (17) เทียบกับ ip (3)
       const thumbTip = landmarks[4];
       const thumbIp = landmarks[3];
       const pinkyMcp = landmarks[17];
@@ -341,7 +331,7 @@
       return extendedCount === 4 && thumbOpen;
     }
 
-    function drawHandOverlay(landmarks, isOpen) {
+    function drawHandOverlay(landmarks, isOpen, holdProgress = 0) {
       const canvas = document.getElementById("hand-canvas");
       const video = document.getElementById("webcam");
       if (!canvas || !video) return;
@@ -355,25 +345,112 @@
 
       if (!landmarks || !isPreviewReady || isCapturing) return;
 
-      const color = isOpen ? "#34d399" : "#ffffff";
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 3;
+      const w = canvas.width;
+      const h = canvas.height;
+      const scale = Math.min(w, h) / 640;
 
-      for (const [a, b] of HAND_CONNECTIONS) {
-        const pa = landmarks[a];
-        const pb = landmarks[b];
+      const mainStroke = isOpen ? "rgba(52, 211, 153, 0.85)" : "rgba(255, 255, 255, 0.55)";
+      const glowColor = isOpen ? "rgba(16, 185, 129, 0.55)" : "rgba(255, 255, 255, 0.25)";
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // 1. โครงเส้นบางๆ เฉพาะกระดูกนิ้ว
+      const fingerChains = [
+        [0, 1, 2, 3, 4],
+        [0, 5, 6, 7, 8],
+        [5, 9, 10, 11, 12],
+        [9, 13, 14, 15, 16],
+        [0, 17, 18, 19, 20]
+      ];
+
+      ctx.strokeStyle = mainStroke;
+      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      for (const chain of fingerChains) {
         ctx.beginPath();
-        ctx.moveTo(pa.x * canvas.width, pa.y * canvas.height);
-        ctx.lineTo(pb.x * canvas.width, pb.y * canvas.height);
+        chain.forEach((idx, i) => {
+          const p = landmarks[idx];
+          const x = p.x * w;
+          const y = p.y * h;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
         ctx.stroke();
       }
 
-      ctx.fillStyle = color;
-      for (const pt of landmarks) {
+      // 2. โครงฝ่ามือบางๆ แบบโปร่งแสง
+      const palmIdx = [0, 5, 9, 13, 17];
+      ctx.beginPath();
+      palmIdx.forEach((idx, i) => {
+        const p = landmarks[idx];
+        if (i === 0) ctx.moveTo(p.x * w, p.y * h);
+        else ctx.lineTo(p.x * w, p.y * h);
+      });
+      ctx.closePath();
+      ctx.fillStyle = isOpen ? "rgba(52, 211, 153, 0.08)" : "rgba(255, 255, 255, 0.04)";
+      ctx.fill();
+
+      // 3. จุดข้อต่อเล็กๆ แบบมินิมอล
+      ctx.fillStyle = isOpen ? "rgba(167, 243, 208, 0.9)" : "rgba(255, 255, 255, 0.65)";
+      for (let i = 0; i < landmarks.length; i++) {
+        if ([4, 8, 12, 16, 20].includes(i)) continue;
+        const p = landmarks[i];
         ctx.beginPath();
-        ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 4.5, 0, Math.PI * 2);
+        ctx.arc(p.x * w, p.y * h, Math.max(1.8, 2.4 * scale), 0, Math.PI * 2);
         ctx.fill();
       }
+
+      // 4. วงแหวนเรืองแสงที่ปลายนิ้วทั้ง 5
+      const tips = [4, 8, 12, 16, 20];
+      for (const idx of tips) {
+        const p = landmarks[idx];
+        const x = p.x * w;
+        const y = p.y * h;
+        const r = Math.max(5, 7 * scale);
+
+        ctx.beginPath();
+        ctx.arc(x, y, r + 4 * scale, 0, Math.PI * 2);
+        ctx.fillStyle = glowColor;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = isOpen ? "#ecfdf5" : "#ffffff";
+        ctx.fill();
+
+        ctx.lineWidth = Math.max(1.5, 2 * scale);
+        ctx.strokeStyle = isOpen ? "#10b981" : "rgba(24, 24, 27, 0.55)";
+        ctx.stroke();
+      }
+
+      // 5. วงแหวนนับความคืบหน้าตรงกลางฝ่ามือตอนค้าง 5 นิ้ว
+      if (isOpen && holdProgress > 0) {
+        const palmCenter = landmarks[9];
+        const cx = palmCenter.x * w;
+        const cy = palmCenter.y * h;
+        const radius = Math.max(20, 28 * scale);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+        ctx.lineWidth = Math.max(3, 4 * scale);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(
+          cx,
+          cy,
+          radius,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * Math.min(1, holdProgress)
+        );
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = Math.max(3.5, 4.5 * scale);
+        ctx.stroke();
+      }
+
+      ctx.restore();
     }
 
     function stopGestureLoop() {
@@ -414,15 +491,15 @@
 
           if (landmarks) {
             const open = isFiveFingersOpen(landmarks);
-            drawHandOverlay(landmarks, open);
 
             if (open) {
               if (!openHandStartTime) openHandStartTime = performance.now();
               const elapsed = performance.now() - openHandStartTime;
-              const pct = Math.min(100, (elapsed / OPEN_HAND_HOLD_MS) * 100);
+              const progress = Math.min(1, elapsed / OPEN_HAND_HOLD_MS);
 
+              drawHandOverlay(landmarks, true, progress);
               if (wrap) wrap.classList.remove("hidden");
-              if (bar) bar.style.width = `${pct}%`;
+              if (bar) bar.style.width = `${progress * 100}%`;
               updateGestureStatus("เจอ 5 นิ้วแล้ว! ค้างไว้อีกนิด...");
 
               if (elapsed >= OPEN_HAND_HOLD_MS) {
@@ -432,13 +509,14 @@
               }
             } else {
               openHandStartTime = null;
+              drawHandOverlay(landmarks, false, 0);
               if (wrap) wrap.classList.add("hidden");
               if (bar) bar.style.width = "0%";
               updateGestureStatus("พรีวิวอยู่ — ชู 5 นิ้วเพื่อเริ่มถ่าย");
             }
           } else {
             openHandStartTime = null;
-            drawHandOverlay(null, false);
+            drawHandOverlay(null, false, 0);
             if (wrap) wrap.classList.add("hidden");
             if (bar) bar.style.width = "0%";
             updateGestureStatus("พรีวิวอยู่ — ชู 5 นิ้วเพื่อเริ่มถ่าย");
@@ -892,7 +970,6 @@
       }
     }
 
-    // ผูกฟังก์ชันกับ window เพื่อให้ inline onclick ใน HTML เรียกได้ใน <script type="module">
     Object.assign(window, {
       selectShotCount,
       goToStep,
