@@ -217,7 +217,7 @@
     const MARGIN_X = 37.5;
     const TOP_YS = [975, 1801.5];
 
-    const OPEN_HAND_HOLD_MS = 1500; // ชู 5 นิ้วค้าง 1.5 วินาที
+    const OPEN_HAND_HOLD_MS = 1500; // ชู 5 นิ้วค้าง 1 วินาที
 
     let currentStep = 1;
     let stepHistory = [1];
@@ -293,7 +293,7 @@
           minHandPresenceConfidence: 0.6,
           minTrackingConfidence: 0.6
         });
-        updateGestureStatus("พร้อม! ชู 5 นิ้วค้าง 1.5 วิ");
+        updateGestureStatus("พร้อม! ชู 5 นิ้วค้าง 1 วิ");
       } catch (err) {
         console.error("HandLandmarker init failed:", err);
         updateGestureStatus("ตรวจจับมือไม่พร้อม — กดปุ่มเริ่มถ่ายได้เลย");
@@ -459,14 +459,14 @@
               openHandStartTime = null;
               if (wrap) wrap.classList.add("hidden");
               if (bar) bar.style.width = "0%";
-              updateGestureStatus("พรีวิวอยู่ — ชู 5 นิ้วค้าง 1.5 วิ");
+              updateGestureStatus("พร้อมยังอะ ถ้าพร้อมชู 5 นิ้ว");
             }
           } else {
             openHandStartTime = null;
             drawHandOverlay(null, false);
             if (wrap) wrap.classList.add("hidden");
             if (bar) bar.style.width = "0%";
-            updateGestureStatus("พรีวิวอยู่ — ชู 5 นิ้วค้าง 1.5 วิ");
+            updateGestureStatus("พร้อมยังอะ ถ้าพร้อมชู 5 นิ้ว");
           }
         }
 
