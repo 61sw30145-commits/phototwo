@@ -653,7 +653,7 @@
       });
     }
 
-    // ฮาฟโทน gridSize = 5 + ปรับสมดุลแสง (มืด/จ้าเกินไป) เพื่อรักษาโครงหน้าและมิติแสงเงา[cite: 3]
+    // ฮาฟโทน gridSize = 5 แบบคงแสงปกติเป็นหลัก และชดเชยเฉพาะกรณีมืดเกินไปหรือสว่างจ้าเกินไป (จำกัดเพดานไม่ให้สว่างลอย)[cite: 3]
     function createDitheredImage(imgElement, scale = 1.0, contrast = 1.08, gridSize = 5) {
       const canvas = document.createElement('canvas');
       canvas.width = imgElement.width;
@@ -676,7 +676,6 @@
       const imgData = tempCtx.getImageData(0, 0, cols, rows);
       const data = imgData.data;
 
-      // คำนวณความสว่างเฉลี่ยทั้งภาพ เพื่อชดเชยแสงมืด/จ้าเกินไปและระยะไกล[cite: 3]
       let sumLum = 0;
       const lumBuffer = new Float32Array(cols * rows);
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
@@ -685,10 +684,19 @@
         sumLum += lum;
       }
       const avgLum = sumLum / lumBuffer.length;
-      const targetMid = 138;
-      const exposureGain = Math.max(0.65, Math.min(1.85, targetMid / Math.max(25, avgLum)));
 
-      // Bayer 4x4 threshold สำหรับไล่โทนแสงเงาและลดจุดทึบตัน[cite: 3]
+      // โซนปกติ (95..155) ไม่ปรับแสงเพิ่ม; มืดไปดึงขึ้นแบบจำกัด; สว่างจ้าไปกดลงแบบจำกัด
+      let exposureGain = 1.0;
+      const darkThreshold = 95;
+      const brightThreshold = 155;
+      if (avgLum < darkThreshold) {
+        const targetDarkMid = 115;
+        exposureGain = Math.min(1.35, targetDarkMid / Math.max(25, avgLum));
+      } else if (avgLum > brightThreshold) {
+        const targetBrightMid = 135;
+        exposureGain = Math.max(0.78, targetBrightMid / avgLum);
+      }
+
       const bayer4 = [
         [0, 8, 2, 10],
         [12, 4, 14, 6],
@@ -705,17 +713,15 @@
           brightness = ((brightness - 128) * contrast) + 128;
           brightness = Math.max(0, Math.min(255, brightness));
 
-          let normBrightness = brightness / 255;
-          normBrightness = Math.pow(normBrightness, 1.08);
-
-          const darkness = Math.max(0, Math.min(0.92, 1 - normBrightness));
+          const normBrightness = brightness / 255;
+          const darkness = Math.max(0, Math.min(0.97, 1 - normBrightness));
           const threshold = (bayer4[y & 3][x & 3] + 0.5) / 16;
 
-          if (darkness > 0.05) {
+          if (darkness > 0.04) {
             const centerX = x * gridSize + gridSize / 2;
             const centerY = y * gridSize + gridSize / 2;
 
-            const maxRadius = gridSize * 0.44;
+            const maxRadius = gridSize * 0.48;
             const bayerMod = 0.85 + 0.25 * (1 - threshold);
             const radius = Math.min(maxRadius, darkness * maxRadius * bayerMod);
 
