@@ -488,7 +488,7 @@
       });
     }
 
-    function createDitheredImage(imgElement, scale = 1.0, contrast = 1.18, gridSize = 5) {
+    function createDitheredImage(imgElement, scale = 1.0, contrast = 1.35) {
       const canvas = document.createElement('canvas');
       canvas.width = imgElement.width;
       canvas.height = imgElement.height;
@@ -500,6 +500,7 @@
       const tempCanvas = document.createElement('canvas');
       const tempCtx = tempCanvas.getContext('2d');
 
+      const gridSize = 6;
       const cols = Math.ceil(canvas.width / gridSize);
       const rows = Math.ceil(canvas.height / gridSize);
 
@@ -510,14 +511,6 @@
       const imgData = tempCtx.getImageData(0, 0, cols, rows);
       const data = imgData.data;
 
-      // ตาราง Bayer 4x4 สำหรับเกลี่ยช่วงไล่โทนกลางให้ไม่เป็นขั้นดิบ
-      const bayer4 = [
-        [0, 8, 2, 10],
-        [12, 4, 14, 6],
-        [3, 11, 1, 9],
-        [15, 7, 13, 5]
-      ];
-
       ctx.fillStyle = '#000000';
 
       for (let y = 0; y < rows; y++) {
@@ -527,24 +520,22 @@
           const g = data[idx + 1];
           const b = data[idx + 2];
 
+          // ไม่ชดเชยแสงเฉลี่ย (No Auto-Gain): อิงแสงจริงจากกล้องตรงๆ
           let brightness = 0.299 * r + 0.587 * g + 0.114 * b;
           brightness = ((brightness - 128) * contrast) + 128;
           brightness = Math.max(0, Math.min(255, brightness));
 
-          const normBrightness = brightness / 255;
-          const gammaAdjusted = Math.pow(normBrightness, 1.12);
-          const darkness = Math.max(0, Math.min(0.95, 1 - gammaAdjusted));
+          let normBrightness = brightness / 255;
+          normBrightness = Math.pow(normBrightness, 1.3);
 
-          const threshold = (bayer4[y & 3][x & 3] + 0.5) / 16;
+          const darkness = 1 - normBrightness;
 
-          if (darkness > 0.04) { 
+          if (darkness > 0.04) {
             const centerX = x * gridSize + gridSize / 2;
             const centerY = y * gridSize + gridSize / 2;
 
-            // จำกัดเพดานขนาดจุดไม่ให้บานชนกันจนเป็นแทบดำทึบ
-            const maxRadius = (gridSize / 2) * 1.02;
-            const bayerMod = 0.85 + 0.2 * (1 - threshold);
-            const radius = Math.min(maxRadius, darkness * maxRadius * bayerMod);
+            const maxRadius = (gridSize / 2) * 1.22;
+            const radius = darkness * maxRadius;
 
             ctx.beginPath();
             ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
@@ -571,7 +562,7 @@
 
         rawImages.forEach((img, i) => {
           if (img) {
-            const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.18, 5) : img;
+            const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.35) : img;
             ctx.drawImage(photoToDraw, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
           }
         });
