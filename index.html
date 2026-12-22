@@ -3,10 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Receipt Photo Booth</title>
+  <title>Receipt Photo Booth </title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- MediaPipe Hands สำหรับตรวจจับมือ -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style id="dynamic-print-style">
     /* -------------------------------------------------- */
     /* พิมพ์ */
@@ -21,11 +19,11 @@
         padding: 0 !important;
         background: #fff !important;
       }
-      body * {
-        visibility: hidden !important;
+      body * { 
+        visibility: hidden !important; 
       }
-      #print-area, #print-area *, #print-image-tag {
-        visibility: visible !important;
+      #print-area, #print-area *, #print-image-tag { 
+        visibility: visible !important; 
       }
       #print-area {
         position: absolute;
@@ -41,8 +39,8 @@
         display: block !important;
         object-fit: contain;
       }
-      #back-button-container, .bg-white, #final-canvas {
-        display: none !important;
+      #back-button-container, .bg-white, #final-canvas { 
+        display: none !important; 
       }
     }
 
@@ -99,19 +97,11 @@
 
   <!-- Step 3: กล้อง & กำหนดพื้นที่รูปภาพ -->
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
-    <!-- แถบสถานะสำหรับจัดผม & ชู 5 นิ้วตรงไหนก็ได้ -->
-    <div id="gesture-guide-banner" class="hidden bg-white border border-stone-200 rounded-xl p-3 shadow-sm space-y-2">
-      <p id="gesture-status-text" class="text-sm font-medium text-stone-700">จัดผมให้เรียบร้อย แล้วชูมือครบ 5 นิ้วตรงไหนก็ได้เพื่อเริ่มถ่าย</p>
-      <div class="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
-        <div id="gesture-progress-bar" class="h-full bg-stone-800 transition-all duration-100 w-0"></div>
-      </div>
-    </div>
-
     <!-- ล็อกกรอบกล้องให้เป็นสัดส่วนเดียวกับรูปที่ถ่ายและช่องในใบเสร็จ (65/50 = 975x750) -->
     <div id="webcam-container" class="relative w-full aspect-[65/50] bg-black rounded-lg overflow-hidden shadow-sm">
       <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
 
-      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
+      <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที (ขนาดเท่ากรอบถ่ายจริง) -->
       <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
         <img id="shot-preview-img" src="" alt="Captured Shot" class="w-full h-full object-cover">
         <span id="shot-preview-label" class="absolute bottom-3 px-3 py-1 rounded-full bg-black/70 text-white text-xs font-medium">ถ่ายช็อตที่ 1 แล้ว</span>
@@ -130,28 +120,21 @@
       <div id="countdown" class="absolute inset-0 flex items-center justify-center text-6xl font-bold text-white bg-black/40 hidden z-30">3</div>
     </div>
 
-    <!-- ปุ่มสำรองเผื่อกล้องตรวจจับมือไม่ทัน / อยากกดเอง -->
-    <div id="manual-start-wrapper" class="hidden">
-      <button onclick="triggerCaptureFromReady()" class="text-xs text-stone-400 hover:text-stone-700 underline">
-        หรือกดที่นี่เพื่อเริ่มถ่ายเลย
-      </button>
-    </div>
-
     <!-- แผงควบคุมและแสดงพรีวิวภาพสำเร็จใส่กรอบ -->
     <div id="retake-controls" class="hidden space-y-4">
       <div class="flex flex-col items-center">
         <p class="text-xs text-stone-500 mb-2">แตะที่บริเวณภาพช็อตที่ต้องการถ่ายใหม่</p>
-
+        
         <div class="relative w-full max-w-[220px] shadow-lg rounded-lg overflow-hidden border border-stone-200 bg-white">
           <canvas id="preview-framed-canvas" class="w-full h-auto block"></canvas>
-
+          
           <div id="shot-click-overlays" class="absolute inset-0 pointer-events-auto">
-            <div onclick="retakeSingleShot(0)"
+            <div onclick="retakeSingleShot(0)" 
                  class="absolute left-[3.57%] w-[92.86%] top-[30.95%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
               <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 1)</span>
             </div>
-
-            <div onclick="retakeSingleShot(1)"
+            
+            <div onclick="retakeSingleShot(1)" 
                  class="absolute left-[3.57%] w-[92.86%] top-[57.19%] h-[23.81%] cursor-pointer hover:bg-black/20 transition rounded flex items-center justify-center group border border-transparent hover:border-white/60">
               <span class="opacity-0 group-hover:opacity-100 bg-stone-900/80 text-white text-[11px] px-2.5 py-1 rounded-full shadow">ถ่ายใหม่ (ช็อต 2)</span>
             </div>
@@ -214,15 +197,6 @@
     let isCapturing = false;
     let mediaStream = null;
 
-    // ตัวแปรสำหรับระบบตรวจจับมือ 5 นิ้ว (ชูตรงไหนก็ได้ในเฟรม)
-    let handsDetector = null;
-    let isWaitingForHand = false;
-    let handLoopId = null;
-    let fiveFingerHoldStart = null;
-    let lastTriggerResetAt = 0;
-    const HOLD_DURATION_MS = 1000;
-    const TRIGGER_COOLDOWN_MS = 800;
-
     async function loadConfig() {
       try {
         const res = await fetch('config.json');
@@ -248,136 +222,6 @@
     }
     loadConfig();
 
-    function initHandDetector() {
-      if (handsDetector || typeof Hands === 'undefined') return;
-      handsDetector = new Hands({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-      });
-      handsDetector.setOptions({
-        maxNumHands: 1,
-        modelComplexity: 1,
-        minDetectionConfidence: 0.6,
-        minTrackingConfidence: 0.6
-      });
-      handsDetector.onResults(onHandResults);
-    }
-
-    function countExtendedFingers(landmarks) {
-      let count = 0;
-
-      const fingerTips = [8, 12, 16, 20];
-      const fingerPips = [6, 10, 14, 18];
-      for (let i = 0; i < 4; i++) {
-        if (landmarks[fingerTips[i]].y < landmarks[fingerPips[i]].y) {
-          count++;
-        }
-      }
-
-      const thumbTipDist = Math.abs(landmarks[4].x - landmarks[17].x);
-      const thumbIpDist = Math.abs(landmarks[3].x - landmarks[17].x);
-      if (thumbTipDist > thumbIpDist * 1.1) {
-        count++;
-      }
-
-      return count;
-    }
-
-    function isHandSpreadProperly(landmarks) {
-      const palmSize = Math.hypot(
-        landmarks[9].x - landmarks[0].x,
-        landmarks[9].y - landmarks[0].y
-      );
-      if (palmSize < 0.045) return false;
-
-      const tipSpread = Math.hypot(
-        landmarks[20].x - landmarks[8].x,
-        landmarks[20].y - landmarks[8].y
-      );
-      return tipSpread / palmSize > 0.68;
-    }
-
-    function onHandResults(results) {
-      if (!isWaitingForHand) return;
-
-      const statusText = document.getElementById('gesture-status-text');
-      const progressBar = document.getElementById('gesture-progress-bar');
-
-      if (Date.now() - lastTriggerResetAt < TRIGGER_COOLDOWN_MS) {
-        return;
-      }
-
-      let validFiveHand = false;
-      let fingers = 0;
-      let spreadOk = false;
-
-      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-        const lm = results.multiHandLandmarks[0];
-        fingers = countExtendedFingers(lm);
-        spreadOk = isHandSpreadProperly(lm);
-        validFiveHand = fingers === 5 && spreadOk;
-      }
-
-      if (validFiveHand) {
-        if (!fiveFingerHoldStart) {
-          fiveFingerHoldStart = Date.now();
-        }
-        const elapsed = Date.now() - fiveFingerHoldStart;
-        const pct = Math.min(100, (elapsed / HOLD_DURATION_MS) * 100);
-        progressBar.style.width = `${pct}%`;
-        statusText.innerText = `ตรวจพบ 5 นิ้วแล้ว! ค้างไว้อีกนิดเพื่อเริ่มถ่าย...`;
-
-        if (elapsed >= HOLD_DURATION_MS) {
-          triggerCaptureFromReady();
-        }
-      } else {
-        fiveFingerHoldStart = null;
-        progressBar.style.width = '0%';
-
-        if (fingers > 0) {
-          statusText.innerText = !spreadOk
-            ? `กางนิ้วให้กว้างขึ้นอีกนิด (${fingers}/5)`
-            : `แบมือให้ครบ 5 นิ้วเพื่อเริ่มถ่าย (${fingers}/5)`;
-        } else {
-          statusText.innerText = `จัดผมให้เรียบร้อย แล้วชูมือครบ 5 นิ้วตรงไหนก็ได้เพื่อเริ่มถ่าย`;
-        }
-      }
-    }
-
-    async function runHandDetectionLoop() {
-      if (!isWaitingForHand) return;
-      const video = document.getElementById('webcam');
-      if (video && video.readyState >= 2 && handsDetector) {
-        try {
-          await handsDetector.send({ image: video });
-        } catch (e) {
-          // ข้ามเฟรมหากมีข้อผิดพลาดชั่วคราว
-        }
-      }
-      if (isWaitingForHand) {
-        handLoopId = requestAnimationFrame(runHandDetectionLoop);
-      }
-    }
-
-    function stopWaitingForHand() {
-      isWaitingForHand = false;
-      fiveFingerHoldStart = null;
-      if (handLoopId) {
-        cancelAnimationFrame(handLoopId);
-        handLoopId = null;
-      }
-      document.getElementById('gesture-guide-banner').classList.add('hidden');
-      document.getElementById('manual-start-wrapper').classList.add('hidden');
-      document.getElementById('gesture-progress-bar').style.width = '0%';
-    }
-
-    function triggerCaptureFromReady() {
-      if (!isWaitingForHand && isCapturing) return;
-      stopWaitingForHand();
-      capturedImages = new Array(targetShotCount).fill(null);
-      isCapturing = true;
-      captureNext(0);
-    }
-
     function selectShotCount(count) {
       targetShotCount = count;
       capturedImages = new Array(count).fill(null);
@@ -386,7 +230,6 @@
 
     function goToStep(step, isBack = false) {
       if (isCapturing) stopCapture();
-      stopWaitingForHand();
 
       if (currentStep === 3 && step !== 3) {
         stopCamera();
@@ -410,7 +253,7 @@
       if (step === 2) renderFrames();
       if (step === 3) {
         if (!capturedImages[0]) {
-          startCameraForHairCheck();
+          startCameraAndCapture();
         } else {
           showRetakeUI();
         }
@@ -449,14 +292,12 @@
 
     function stopCapture() {
       isCapturing = false;
-      stopWaitingForHand();
       if (captureTimer) clearInterval(captureTimer);
       hideShotPreview();
       document.getElementById('countdown').classList.add('hidden');
     }
 
     function stopCamera() {
-      stopWaitingForHand();
       if (mediaStream) {
         mediaStream.getTracks().forEach(track => track.stop());
         mediaStream = null;
@@ -487,12 +328,12 @@
       goToStep(3);
     }
 
-    async function startCameraForHairCheck() {
+    async function startCameraAndCapture() {
       try {
         if (!mediaStream) {
-          mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: "user" },
-            audio: false
+          mediaStream = await navigator.mediaDevices.getUserMedia({ 
+            video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: "user" }, 
+            audio: false 
           });
           document.getElementById('webcam').srcObject = mediaStream;
         }
@@ -502,15 +343,11 @@
         document.getElementById('retake-controls').classList.add('hidden');
         document.getElementById('camera-guide').classList.remove('hidden');
 
-        document.getElementById('gesture-guide-banner').classList.remove('hidden');
-        document.getElementById('manual-start-wrapper').classList.remove('hidden');
-        document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วชูมือครบ 5 นิ้วตรงไหนก็ได้เพื่อเริ่มถ่าย';
-
-        lastTriggerResetAt = Date.now();
-        initHandDetector();
-        isWaitingForHand = true;
-        fiveFingerHoldStart = null;
-        runHandDetectionLoop();
+        setTimeout(() => {
+          capturedImages = new Array(targetShotCount).fill(null);
+          isCapturing = true;
+          captureNext(0);
+        }, 1000);
       } catch (err) {
         alert("ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตสิทธิ์การใช้กล้อง");
       }
@@ -582,7 +419,6 @@
     }
 
     function retakeSingleShot(index) {
-      stopWaitingForHand();
       isCapturing = true;
       hideShotPreview();
       document.getElementById('webcam-container').classList.remove('hidden');
@@ -613,7 +449,6 @@
 
     async function showRetakeUI() {
       isCapturing = false;
-      stopWaitingForHand();
       hideShotPreview();
       document.getElementById('camera-guide').classList.add('hidden');
       document.getElementById('webcam-container').classList.add('hidden');
@@ -653,8 +488,7 @@
       });
     }
 
-    // ฮาฟโทน gridSize = 5 แบบคงแสงปกติเป็นหลัก และชดเชยเฉพาะกรณีมืดเกินไปหรือสว่างจ้าเกินไป (จำกัดเพดานไม่ให้สว่างลอย)[cite: 3]
-    function createDitheredImage(imgElement, scale = 1.0, contrast = 1.08, gridSize = 5) {
+    function createDitheredImage(imgElement, scale = 1.0, contrast = 1.18, gridSize = 5) {
       const canvas = document.createElement('canvas');
       canvas.width = imgElement.width;
       canvas.height = imgElement.height;
@@ -676,27 +510,7 @@
       const imgData = tempCtx.getImageData(0, 0, cols, rows);
       const data = imgData.data;
 
-      let sumLum = 0;
-      const lumBuffer = new Float32Array(cols * rows);
-      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-        lumBuffer[p] = lum;
-        sumLum += lum;
-      }
-      const avgLum = sumLum / lumBuffer.length;
-
-      // โซนปกติ (95..155) ไม่ปรับแสงเพิ่ม; มืดไปดึงขึ้นแบบจำกัด; สว่างจ้าไปกดลงแบบจำกัด
-      let exposureGain = 1.0;
-      const darkThreshold = 95;
-      const brightThreshold = 155;
-      if (avgLum < darkThreshold) {
-        const targetDarkMid = 115;
-        exposureGain = Math.min(1.35, targetDarkMid / Math.max(25, avgLum));
-      } else if (avgLum > brightThreshold) {
-        const targetBrightMid = 135;
-        exposureGain = Math.max(0.78, targetBrightMid / avgLum);
-      }
-
+      // ตาราง Bayer 4x4 สำหรับเกลี่ยช่วงไล่โทนกลางให้ไม่เป็นขั้นดิบ
       const bayer4 = [
         [0, 8, 2, 10],
         [12, 4, 14, 6],
@@ -708,21 +522,28 @@
 
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-          let brightness = lumBuffer[y * cols + x] * exposureGain;
+          const idx = (y * cols + x) * 4;
+          const r = data[idx];
+          const g = data[idx + 1];
+          const b = data[idx + 2];
 
+          let brightness = 0.299 * r + 0.587 * g + 0.114 * b;
           brightness = ((brightness - 128) * contrast) + 128;
           brightness = Math.max(0, Math.min(255, brightness));
 
           const normBrightness = brightness / 255;
-          const darkness = Math.max(0, Math.min(0.97, 1 - normBrightness));
+          const gammaAdjusted = Math.pow(normBrightness, 1.12);
+          const darkness = Math.max(0, Math.min(0.95, 1 - gammaAdjusted));
+
           const threshold = (bayer4[y & 3][x & 3] + 0.5) / 16;
 
-          if (darkness > 0.04) {
+          if (darkness > 0.04) { 
             const centerX = x * gridSize + gridSize / 2;
             const centerY = y * gridSize + gridSize / 2;
 
-            const maxRadius = gridSize * 0.48;
-            const bayerMod = 0.85 + 0.25 * (1 - threshold);
+            // จำกัดเพดานขนาดจุดไม่ให้บานชนกันจนเป็นแทบดำทึบ
+            const maxRadius = (gridSize / 2) * 1.02;
+            const bayerMod = 0.85 + 0.2 * (1 - threshold);
             const radius = Math.min(maxRadius, darkness * maxRadius * bayerMod);
 
             ctx.beginPath();
@@ -739,7 +560,7 @@
       const canvas = document.getElementById('final-canvas');
       const ctx = canvas.getContext('2d');
 
-      canvas.width = CANVAS_WIDTH;
+      canvas.width = CANVAS_WIDTH; 
       canvas.height = CANVAS_HEIGHT;
 
       ctx.fillStyle = "#FFFFFF";
@@ -750,7 +571,7 @@
 
         rawImages.forEach((img, i) => {
           if (img) {
-            const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.08, 5) : img;
+            const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.18, 5) : img;
             ctx.drawImage(photoToDraw, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
           }
         });
