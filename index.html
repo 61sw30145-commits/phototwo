@@ -47,6 +47,7 @@
     }
 
     #webcam { transform: scaleX(-1); }
+    #halftone-live-canvas { transform: scaleX(-1); }
 
     .corner-mark {
       position: absolute;
@@ -101,7 +102,12 @@
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
     <!-- แถบสถานะสำหรับจัดผม & ชู 5 นิ้วในกรอบ -->
     <div id="gesture-guide-banner" class="hidden bg-white border border-stone-200 rounded-xl p-3 shadow-sm space-y-2">
-      <p id="gesture-status-text" class="text-sm font-medium text-stone-700">จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ</p>
+      <div class="flex items-center justify-between gap-2">
+        <p id="gesture-status-text" class="text-sm font-medium text-stone-700 text-left">จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ</p>
+        <button id="toggle-live-halftone-btn" onclick="toggleLiveHalftone()" class="shrink-0 px-2.5 py-1 text-xs rounded-full border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 font-medium transition">
+          ฮาฟโทน: เปิด
+        </button>
+      </div>
       <div class="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
         <div id="gesture-progress-bar" class="h-full bg-stone-800 transition-all duration-100 w-0"></div>
       </div>
@@ -110,6 +116,8 @@
     <!-- ล็อกกรอบกล้องให้เป็นสัดส่วนเดียวกับรูปที่ถ่ายและช่องในใบเสร็จ (65/50 = 975x750) -->
     <div id="webcam-container" class="relative w-full aspect-[65/50] bg-black rounded-lg overflow-hidden shadow-sm">
       <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
+      <!-- แสดงภาพกล้องแบบฮาฟโทนสดตอนถ่าย -->
+      <canvas id="halftone-live-canvas" class="absolute inset-0 w-full h-full object-cover z-[5] pointer-events-none"></canvas>
 
       <!-- กรอบชูมือ (มุมบนซ้ายมือของคนถ่าย = ขวาของจอที่กลับด้านกระจก) -->
       <div id="hand-trigger-zone" class="hidden absolute top-3 right-3 w-[25%] h-[38%] z-20 pointer-events-none rounded-xl border-2 border-dashed border-white/85 bg-black/20 flex flex-col items-center justify-between p-1.5 transition-colors duration-200">
@@ -220,6 +228,14 @@
     let isCapturing = false;
     let mediaStream = null;
 
+    // ตัวแปรสำหรับแสดงฮาฟโทนสดตอนถ่าย
+    let liveHalftoneEnabled = true;
+    let liveHalftoneRafId = null;
+    let lastLiveHalftoneTime = 0;
+    const LIVE_HALFTONE_INTERVAL_MS = 70; // ~14 fps ให้ลื่นไม่กิน CPU เกินไป
+    const liveSampleCanvas = document.createElement('canvas');
+    const liveSampleCtx = liveSampleCanvas.getContext('2d', { willReadFrequently: true });
+
     // ตัวแปรสำหรับระบบตรวจจับมือ 5 นิ้วในกรอบ
     let handsDetector = null;
     let isWaitingForHand = false;
@@ -261,6 +277,121 @@
       }
     }
     loadConfig();
+
+    function toggleLiveHalftone() {
+      liveHalftoneEnabled = !liveHalftoneEnabled;
+      const btn = document.getElementById('toggle-live-halftone-btn');
+      const liveCanvas = document.getElementById('halftone-live-canvas');
+
+      if (btn) {
+        btn.innerText = liveHalftoneEnabled ? 'ฮาฟโทน: เปิด' : 'ฮาฟโทน: ปิด';
+      }
+      if (liveCanvas) {
+        liveCanvas.classList.toggle('hidden', !liveHalftoneEnabled);
+      }
+      if (liveHalftoneEnabled && currentStep === 3 && mediaStream) {
+        startLiveHalftone();
+      } else if (!liveHalftoneEnabled) {
+        stopLiveHalftone();
+      }
+    }
+
+    function renderLiveHalftoneFrame() {
+      const video = document.getElementById('webcam');
+      const liveCanvas = document.getElementById('halftone-live-canvas');
+      if (!video || !liveCanvas || !liveHalftoneEnabled || video.readyState < 2) return;
+
+      const targetW = 325;
+      const targetH = 250;
+      if (liveCanvas.width !== targetW || liveCanvas.height !== targetH) {
+        liveCanvas.width = targetW;
+        liveCanvas.height = targetH;
+      }
+
+      const vWidth = video.videoWidth;
+      const vHeight = video.videoHeight;
+      const targetRatio = SHOT_WIDTH / SHOT_HEIGHT;
+      const videoRatio = vWidth / vHeight;
+
+      let cropWidth, cropHeight, startX, startY;
+      if (videoRatio > targetRatio) {
+        cropHeight = vHeight;
+        cropWidth = vHeight * targetRatio;
+        startX = (vWidth - cropWidth) / 2;
+        startY = 0;
+      } else {
+        cropWidth = vWidth;
+        cropHeight = vWidth / targetRatio;
+        startX = 0;
+        startY = (vHeight - cropHeight) / 2;
+      }
+
+      const gridSize = 4;
+      const cols = Math.ceil(targetW / gridSize);
+      const rows = Math.ceil(targetH / gridSize);
+      liveSampleCanvas.width = cols;
+      liveSampleCanvas.height = rows;
+
+      liveSampleCtx.drawImage(video, startX, startY, cropWidth, cropHeight, 0, 0, cols, rows);
+      const data = liveSampleCtx.getImageData(0, 0, cols, rows).data;
+
+      let sumLum = 0;
+      const lumBuf = new Float32Array(cols * rows);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        lumBuf[p] = lum;
+        sumLum += lum;
+      }
+
+      const avgLum = sumLum / lumBuf.length;
+      const gain = Math.max(0.65, Math.min(1.85, 138 / Math.max(25, avgLum)));
+
+      const ctx = liveCanvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.fillStyle = '#000000';
+
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          let b = lumBuf[y * cols + x] * gain;
+          b = ((b - 128) * 1.08) + 128;
+          b = Math.max(0, Math.min(255, b));
+          const darkness = Math.max(0, Math.min(0.92, 1 - Math.pow(b / 255, 1.08)));
+
+          if (darkness > 0.05) {
+            const radius = darkness * (gridSize * 0.44);
+            ctx.beginPath();
+            ctx.arc(x * gridSize + gridSize / 2, y * gridSize + gridSize / 2, radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    function liveHalftoneLoop(now) {
+      if (!liveHalftoneEnabled || currentStep !== 3) return;
+      if (now - lastLiveHalftoneTime >= LIVE_HALFTONE_INTERVAL_MS) {
+        lastLiveHalftoneTime = now;
+        renderLiveHalftoneFrame();
+      }
+      liveHalftoneRafId = requestAnimationFrame(liveHalftoneLoop);
+    }
+
+    function startLiveHalftone() {
+      stopLiveHalftone();
+      const liveCanvas = document.getElementById('halftone-live-canvas');
+      if (!liveCanvas || !liveHalftoneEnabled) return;
+      liveCanvas.classList.remove('hidden');
+      lastLiveHalftoneTime = 0;
+      liveHalftoneRafId = requestAnimationFrame(liveHalftoneLoop);
+    }
+
+    function stopLiveHalftone() {
+      if (liveHalftoneRafId) {
+        cancelAnimationFrame(liveHalftoneRafId);
+        liveHalftoneRafId = null;
+      }
+    }
 
     function initHandDetector() {
       if (handsDetector || typeof Hands === 'undefined') return;
@@ -471,6 +602,7 @@
       stopWaitingForHand();
 
       if (currentStep === 3 && step !== 3) {
+        stopLiveHalftone();
         stopCamera();
       }
 
@@ -518,9 +650,15 @@
       const imgEl = document.getElementById('shot-preview-img');
       const labelEl = document.getElementById('shot-preview-label');
 
-      imgEl.src = capturedImages[index];
-      labelEl.innerText = `ถ่ายช็อตที่ ${index + 1} แล้ว`;
-      overlay.classList.remove('hidden');
+      const rawImg = new Image();
+      rawImg.onload = () => {
+        imgEl.src = liveHalftoneEnabled
+          ? createDitheredImage(rawImg, 1.0, 1.08, 4).toDataURL('image/png')
+          : capturedImages[index];
+        labelEl.innerText = `ถ่ายช็อตที่ ${index + 1} แล้ว`;
+        overlay.classList.remove('hidden');
+      };
+      rawImg.src = capturedImages[index];
 
       if (shotPreviewTimeout) clearTimeout(shotPreviewTimeout);
       shotPreviewTimeout = setTimeout(() => {
@@ -538,6 +676,7 @@
     }
 
     function stopCamera() {
+      stopLiveHalftone();
       stopWaitingForHand();
       if (mediaStream) {
         mediaStream.getTracks().forEach(track => track.stop());
@@ -588,6 +727,8 @@
         document.getElementById('gesture-guide-banner').classList.remove('hidden');
         document.getElementById('manual-start-wrapper').classList.remove('hidden');
         document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วชู 5 นิ้วในกรอบมุมบนซ้ายมือคุณ';
+
+        startLiveHalftone();
 
         lastTriggerResetAt = Date.now();
         initHandDetector();
@@ -671,6 +812,7 @@
       document.getElementById('webcam-container').classList.remove('hidden');
       document.getElementById('retake-controls').classList.add('hidden');
       document.getElementById('camera-guide').classList.remove('hidden');
+      startLiveHalftone();
 
       let count = 3;
       const cdEl = document.getElementById('countdown');
@@ -696,6 +838,7 @@
 
     async function showRetakeUI() {
       isCapturing = false;
+      stopLiveHalftone();
       stopWaitingForHand();
       hideShotPreview();
       document.getElementById('camera-guide').classList.add('hidden');
@@ -714,7 +857,8 @@
 
       rawImages.forEach((img, i) => {
         if (img) {
-          ctx.drawImage(img, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
+          const drawImg = liveHalftoneEnabled ? createDitheredImage(img, 1.0, 1.08, 4) : img;
+          ctx.drawImage(drawImg, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
         }
       });
 
@@ -723,148 +867,4 @@
         if (frameImg) ctx.drawImage(frameImg, 0, 0, previewCanvas.width, previewCanvas.height);
       }
 
-      document.getElementById('retake-controls').classList.remove('hidden');
-    }
-
-    function loadImage(src) {
-      return new Promise((resolve, reject) => {
-        if (!src) return resolve(null);
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = reject;
-        img.src = src;
-      });
-    }
-
-    function createDitheredImage(imgElement, scale = 1.0, contrast = 1.35) {
-      const canvas = document.createElement('canvas');
-      canvas.width = imgElement.width;
-      canvas.height = imgElement.height;
-      const ctx = canvas.getContext('2d');
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const tempCanvas = document.createElement('canvas');
-      const tempCtx = tempCanvas.getContext('2d');
-
-      const gridSize = 6;
-      const cols = Math.ceil(canvas.width / gridSize);
-      const rows = Math.ceil(canvas.height / gridSize);
-
-      tempCanvas.width = cols;
-      tempCanvas.height = rows;
-      tempCtx.drawImage(imgElement, 0, 0, cols, rows);
-
-      const imgData = tempCtx.getImageData(0, 0, cols, rows);
-      const data = imgData.data;
-
-      ctx.fillStyle = '#000000';
-
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          const idx = (y * cols + x) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-
-          let brightness = 0.299 * r + 0.587 * g + 0.114 * b;
-          brightness = ((brightness - 128) * contrast) + 128;
-          brightness = Math.max(0, Math.min(255, brightness));
-
-          let normBrightness = brightness / 255;
-          normBrightness = Math.pow(normBrightness, 1.3);
-
-          const darkness = 1 - normBrightness;
-
-          if (darkness > 0.04) {
-            const centerX = x * gridSize + gridSize / 2;
-            const centerY = y * gridSize + gridSize / 2;
-
-            const maxRadius = (gridSize / 2) * 1.22;
-            const radius = darkness * maxRadius;
-
-            ctx.beginPath();
-            ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      }
-
-      return canvas;
-    }
-
-    async function renderFinalCanvas(isForPrint = false) {
-      const canvas = document.getElementById('final-canvas');
-      const ctx = canvas.getContext('2d');
-
-      canvas.width = CANVAS_WIDTH;
-      canvas.height = CANVAS_HEIGHT;
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      try {
-        const rawImages = await Promise.all(capturedImages.map(imgSrc => loadImage(imgSrc)));
-
-        rawImages.forEach((img, i) => {
-          if (img) {
-            const photoToDraw = isForPrint ? createDitheredImage(img, 1.0, 1.35) : img;
-            ctx.drawImage(photoToDraw, MARGIN_X, TOP_YS[i], SHOT_WIDTH, SHOT_HEIGHT);
-          }
-        });
-
-        if (selectedFrame) {
-          const frameImg = await loadImage(selectedFrame);
-          if (frameImg) ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
-        }
-
-        if (isForPrint) {
-          const printImgTag = document.getElementById('print-image-tag');
-          printImgTag.src = canvas.toDataURL('image/png');
-        }
-      } catch (err) {
-        console.error("เกิดข้อผิดพลาดในการสร้าง Canvas", err);
-      }
-    }
-
-    async function triggerPrint() {
-      await renderFinalCanvas(true);
-
-      setTimeout(() => {
-        window.print();
-
-        setTimeout(() => {
-          renderFinalCanvas(false);
-        }, 1000);
-      }, 300);
-    }
-
-    async function downloadImage() {
-      const canvas = document.getElementById('final-canvas');
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-
-      try {
-        const response = await fetch(dataUrl);
-        const blob = await response.blob();
-        const file = new File([blob], `photobooth-${Date.now()}.jpg`, { type: 'image/jpeg' });
-
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: 'Photo Booth',
-            text: 'รูปถ่ายจาก Photo Booth'
-          });
-        } else {
-          const link = document.createElement('a');
-          link.download = `photobooth-${Date.now()}.jpg`;
-          link.href = dataUrl;
-          link.click();
-        }
-      } catch (err) {
-        console.error('Save image failed:', err);
-      }
-    }
-  </script>
-</body>
-</html>
+      document.getElementBy
