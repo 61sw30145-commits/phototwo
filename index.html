@@ -101,7 +101,7 @@
   <div id="step-3" class="hidden text-center space-y-4 w-full max-w-md">
     <!-- แถบสถานะสำหรับจัดผม & ชู 5 นิ้วในกรอบรูปมือ -->
     <div id="gesture-guide-banner" class="hidden bg-white border border-stone-200 rounded-xl p-3 shadow-sm space-y-2">
-      <p id="gesture-status-text" class="text-sm font-medium text-stone-700">จัดผมให้เรียบร้อย แล้วนำมือไว้ในกรอบรูปมือมุมขวาบน</p>
+      <p id="gesture-status-text" class="text-sm font-medium text-stone-700">จัดผมให้เรียบร้อย แล้วนำมือไว้ในกรอบรูปมือตรงกลางจอ</p>
       <div class="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
         <div id="gesture-progress-bar" class="h-full bg-stone-800 transition-all duration-100 w-0"></div>
       </div>
@@ -111,32 +111,57 @@
     <div id="webcam-container" class="relative w-full aspect-[65/50] bg-black rounded-lg overflow-hidden shadow-sm">
       <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
 
-      <!-- กรอบรูปมือ (กลับด้านกระจกให้ตรงกับ #webcam) -->
-      <div id="hand-trigger-zone" class="hidden absolute top-3 right-3 w-[24%] h-[38%] z-20 pointer-events-none flex flex-col items-center justify-between p-1">
-        <span class="text-[10px] leading-tight text-white bg-black/65 px-1.5 py-0.5 rounded-full shadow">วางมือในกรอบ</span>
+      <!-- กรอบรูปมือครบ 5 นิ้ว (กึ่งกลางจอ กลับด้านกระจกให้ตรงกับ #webcam) -->
+      <div id="hand-trigger-zone" class="hidden absolute inset-0 m-auto w-[44%] h-[66%] z-20 pointer-events-none flex flex-col items-center justify-between p-2 rounded-2xl bg-black/20 backdrop-blur-[1px]">
+        <span class="text-[11px] leading-tight text-white bg-black/65 px-2.5 py-0.5 rounded-full shadow">วางมือให้ตรงกรอบ 5 นิ้ว</span>
 
-        <svg id="hand-outline-svg" viewBox="0 0 120 150" class="w-full h-[72%] drop-shadow transition-colors duration-200 text-white/85" fill="none">
-          <g transform="translate(120,0) scale(-1,1)">
+        <svg id="hand-outline-svg" viewBox="0 0 220 200" class="w-full h-[76%] drop-shadow transition-colors duration-200 text-white/90" fill="none">
+          <g transform="translate(220,0) scale(-1,1)">
+            <!-- ทรงฝ่ามือ + 5 นิ้วครบ (โป้ง, ชี้, กลาง, นาง, ก้อย) -->
             <path
-              d="M36 138 L34 106 L14 82 C10 77 12 70 18 68 C23 66 29 69 33 75 L43 87 L41 36 C41 30 46 25 52 25 C58 25 62 30 62 36 L63 73 L68 20 C69 14 74 10 80 11 C85 12 89 17 88 23 L83 76 L95 30 C97 24 102 21 107 23 C112 25 115 30 113 36 L99 88 L111 62 C113 57 118 55 121 58"
+              d="M52 184
+                 L34 142
+                 C26 125 14 112 10 104
+                 C6 97 10 88 18 87
+                 C25 86 33 92 42 104
+                 L58 124
+                 L54 42
+                 C53 33 59 26 67 26
+                 C75 26 81 33 82 42
+                 L87 102
+                 L97 22
+                 C98 13 105 8 113 9
+                 C121 10 126 17 125 26
+                 L121 102
+                 L138 30
+                 C140 21 147 17 155 19
+                 C162 21 167 28 165 37
+                 L155 110
+                 L177 56
+                 C180 48 188 45 195 48
+                 C202 51 205 59 202 67
+                 L180 132
+                 C173 154 164 172 152 184
+                 Z"
               stroke="currentColor"
-              stroke-width="4.5"
+              stroke-width="5"
               stroke-linecap="round"
               stroke-linejoin="round"
-              stroke-dasharray="7 5"
+              stroke-dasharray="9 6"
             />
+            <!-- เส้นแบ่งโคนนิ้วช่วยเล็ง -->
             <path
-              d="M36 138 C52 143 79 143 94 137 L99 88"
+              d="M72 132 C98 125 134 126 164 136"
               stroke="currentColor"
-              stroke-width="4.5"
+              stroke-width="3"
               stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-dasharray="7 5"
+              stroke-dasharray="5 5"
+              opacity="0.7"
             />
           </g>
         </svg>
 
-        <span id="hand-zone-debug" class="text-[9px] text-white bg-black/60 px-1.5 py-0.5 rounded-full font-mono">0/5 ในกรอบ</span>
+        <span id="hand-zone-debug" class="text-[10px] text-white bg-black/65 px-2 py-0.5 rounded-full font-mono">0/5 ในกรอบ</span>
       </div>
 
       <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
@@ -251,12 +276,12 @@
     const HOLD_DURATION_MS = 1000;
     const TRIGGER_COOLDOWN_MS = 800;
 
-    // พิกัดอ้างอิงตามภาพก่อนกลับด้านกระจก (ตรงกับมุมขวาบนบนจอ)
+    // พิกัดอ้างอิงตามภาพก่อนกลับด้านกระจก (ตรงกับกรอบรูปมือขนาดใหญ่กึ่งกลางจอ)
     const TRIGGER_ZONE = {
-      minX: 0.02,
-      maxX: 0.28,
-      minY: 0.04,
-      maxY: 0.44
+      minX: 0.28,
+      maxX: 0.72,
+      minY: 0.16,
+      maxY: 0.84
     };
 
     async function loadConfig() {
@@ -368,13 +393,13 @@
     function setZoneVisualState(state) {
       const svgEl = document.getElementById('hand-outline-svg');
       if (!svgEl) return;
-      svgEl.classList.remove('text-white/85', 'text-amber-300', 'text-emerald-400');
+      svgEl.classList.remove('text-white/90', 'text-amber-300', 'text-emerald-400');
       if (state === 'ready') {
         svgEl.classList.add('text-emerald-400');
       } else if (state === 'partial') {
         svgEl.classList.add('text-amber-300');
       } else {
-        svgEl.classList.add('text-white/85');
+        svgEl.classList.add('text-white/90');
       }
     }
 
@@ -403,7 +428,7 @@
         fingers = countExtendedFingers(lm);
         spreadOk = isHandSpreadProperly(lm);
 
-        validFiveInZone = palmInZone && tipsInZone >= 4 && fingers === 5 && spreadOk;
+        validFiveInZone = palmInZone && tipsInZone >= 3 && fingers === 5 && spreadOk;
       }
 
       if (zoneDebug) zoneDebug.innerText = `${tipsInZone}/5 ในกรอบ`;
@@ -427,7 +452,7 @@
 
         if (palmInZone && fingers > 0) {
           setZoneVisualState('partial');
-          if (tipsInZone < 4) {
+          if (tipsInZone < 3) {
             statusText.innerText = `ขยับนิ้วให้เข้ากรอบรูปมือมากขึ้น (${tipsInZone}/5)`;
           } else if (!spreadOk) {
             statusText.innerText = `กางนิ้วให้กว้างขึ้นอีกนิด (${fingers}/5)`;
@@ -436,7 +461,7 @@
           }
         } else {
           setZoneVisualState('idle');
-          statusText.innerText = `นำมือไว้ในกรอบรูปมือมุมขวาบนเพื่อเริ่มถ่าย`;
+          statusText.innerText = `จัดผมให้เรียบร้อย แล้วนำมือไว้ในกรอบรูปมือตรงกลางจอ`;
         }
       }
     }
@@ -605,7 +630,7 @@
         document.getElementById('hand-trigger-zone').classList.remove('hidden');
         document.getElementById('gesture-guide-banner').classList.remove('hidden');
         document.getElementById('manual-start-wrapper').classList.remove('hidden');
-        document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วนำมือไว้ในกรอบรูปมือมุมขวาบน';
+        document.getElementById('gesture-status-text').innerText = 'จัดผมให้เรียบร้อย แล้วนำมือไว้ในกรอบรูปมือตรงกลางจอ';
 
         lastTriggerResetAt = Date.now();
         initHandDetector();
