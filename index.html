@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=f1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Receipt Photo Booth</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style id="dynamic-print-style">
@@ -44,7 +44,7 @@
       }
     }
 
-    #webcam, #hand-canvas { transform: scaleX(-1); }
+    #webcam { transform: scaleX(-1); }
 
     .corner-mark {
       position: absolute;
@@ -100,7 +100,6 @@
     <!-- ล็อกกรอบกล้องให้เป็นสัดส่วนเดียวกับรูปที่ถ่ายและช่องในใบเสร็จ (65/50 = 975x750) -->
     <div id="webcam-container" class="relative w-full aspect-[65/50] bg-black rounded-lg overflow-hidden shadow-sm">
       <video id="webcam" autoplay playsinline muted class="w-full h-full object-cover"></video>
-      <canvas id="hand-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
 
       <!-- แสดงรูปที่เพิ่งถ่ายเสร็จค้างไว้ 3 วินาที -->
       <div id="shot-preview-overlay" class="absolute inset-0 bg-black flex flex-col items-center justify-center z-20 hidden">
@@ -118,30 +117,17 @@
         </div>
       </div>
 
-      <!-- แถบสถานะพรีวิว & ชู 5 นิ้ว -->
-      <div id="gesture-hud" class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-20 pointer-events-none">
-        <div id="gesture-status" class="px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-medium backdrop-blur-sm">
-          กำลังเตรียมระบบตรวจจับมือ...
-        </div>
-        <div id="gesture-progress-wrap" class="w-24 h-2 bg-white/30 rounded-full overflow-hidden hidden">
-          <div id="gesture-progress-bar" class="h-full bg-yellow-400 transition-all duration-75" style="width: 0%"></div>
-        </div>
-      </div>
-
       <div id="countdown" class="absolute inset-0 flex items-center justify-center text-6xl font-bold text-white bg-black/40 hidden z-30">3</div>
     </div>
 
     <!-- แผงควบคุมช่วงพรีวิวก่อนถ่ายจริง -->
     <div id="preview-controls" class="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm space-y-2.5">
       <p class="text-xs text-stone-600">
-       พร้อมยังอะถ้าพร้อมแล้ว <span class="font-semibold text-stone-900">ชูมือค้างไว้ </span> เพื่อเริ่มถ่ายอัตโนมัติ
+        จัดท่าและมุมกล้องให้พร้อม แล้วกดปุ่มเพื่อเริ่มถ่ายทั้ง 2 ช็อต
       </p>
       <div class="flex items-center justify-center gap-2">
-        <button id="start-capture-btn" onclick="beginPhotoSequence()" class="px-5 py-2 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition text-sm font-medium">
+        <button id="start-capture-btn" onclick="beginPhotoSequence()" class="px-6 py-2.5 bg-stone-800 text-white rounded-full hover:bg-stone-700 transition text-sm font-medium">
           เริ่มถ่ายทันที
-        </button>
-        <button id="toggle-gesture-btn" onclick="toggleGestureMode()" class="px-4 py-2 bg-stone-100 text-stone-700 rounded-full hover:bg-stone-200 transition text-xs font-medium">
-          โหมด 5 นิ้ว: เปิด
         </button>
       </div>
     </div>
@@ -204,20 +190,13 @@
     <button onclick="goToStep(3)" class="text-sm text-stone-500 hover:text-stone-800 underline">แก้ไข/ถ่ายใหม่</button>
   </div>
 
-  <script type="module">
-    import {
-      FilesetResolver,
-      HandLandmarker
-    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
-
+  <script>
     const SHOT_WIDTH = 975;
     const SHOT_HEIGHT = 750;
     const CANVAS_WIDTH = 1050;
     const CANVAS_HEIGHT = 3150;
     const MARGIN_X = 37.5;
     const TOP_YS = [975, 1801.5];
-
-    const OPEN_HAND_HOLD_MS = 1000; // ชู 5 นิ้วค้าง 1 วินาที
 
     let currentStep = 1;
     let stepHistory = [1];
@@ -227,27 +206,9 @@
     let frames = [];
     let captureTimer = null;
     let shotPreviewTimeout = null;
-    let triggerDelayTimeout = null;
     let isCapturing = false;
     let isPreviewReady = false;
-    let gestureEnabled = true;
     let mediaStream = null;
-
-    let handLandmarker = null;
-    let isLoadingHandModel = false;
-    let gestureRafId = null;
-    let lastVideoTime = -1;
-    let openHandStartTime = null;
-    let isGestureLockedGreen = false;
-
-    const HAND_BONES = [
-      [0, 1], [1, 2], [2, 3], [3, 4],
-      [0, 5], [5, 6], [6, 7], [7, 8],
-      [5, 9], [9, 10], [10, 11], [11, 12],
-      [9, 13], [13, 14], [14, 15], [15, 16],
-      [13, 17], [17, 18], [18, 19], [19, 20],
-      [0, 17]
-    ];
 
     async function loadConfig() {
       try {
@@ -272,255 +233,6 @@
     }
     loadConfig();
 
-    async function initHandLandmarker() {
-      if (handLandmarker || isLoadingHandModel) return;
-      isLoadingHandModel = true;
-      updateGestureStatus("กำลังโหลดระบบตรวจจับมือ...");
-      try {
-        const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-        );
-        handLandmarker = await HandLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath:
-              "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
-          numHands: 1,
-          minHandDetectionConfidence: 0.6,
-          minHandPresenceConfidence: 0.6,
-          minTrackingConfidence: 0.6
-        });
-        updateGestureStatus("พร้อม! ชู 5 นิ้วค้าง 1 วิ");
-      } catch (err) {
-        console.error("HandLandmarker init failed:", err);
-        updateGestureStatus("ตรวจจับมือไม่พร้อม — กดปุ่มเริ่มถ่ายได้เลย");
-      } finally {
-        isLoadingHandModel = false;
-      }
-    }
-
-    function updateGestureStatus(text) {
-      const el = document.getElementById("gesture-status");
-      if (el) el.innerText = text;
-    }
-
-    function setProgressBarState(pct, isCompletedGreen) {
-      const wrap = document.getElementById("gesture-progress-wrap");
-      const bar = document.getElementById("gesture-progress-bar");
-      if (!wrap || !bar) return;
-
-      if (pct <= 0 && !isCompletedGreen) {
-        wrap.classList.add("hidden");
-        bar.style.width = "0%";
-        return;
-      }
-
-      wrap.classList.remove("hidden");
-      bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
-      bar.classList.remove("bg-yellow-400", "bg-green-400");
-      bar.classList.add(isCompletedGreen ? "bg-green-400" : "bg-yellow-400");
-    }
-
-    function dist(a, b) {
-      return Math.hypot(a.x - b.x, a.y - b.y);
-    }
-
-    function isFiveFingersOpen(landmarks) {
-      if (!landmarks || landmarks.length < 21) return false;
-
-      const wrist = landmarks[0];
-      const palmScale = dist(wrist, landmarks[9]) || 0.001;
-
-      const fingers = [
-        [8, 6],
-        [12, 10],
-        [16, 14],
-        [20, 18]
-      ];
-
-      let extendedCount = 0;
-      for (const [tipIdx, pipIdx] of fingers) {
-        const tip = landmarks[tipIdx];
-        const pip = landmarks[pipIdx];
-        if (dist(wrist, tip) > dist(wrist, pip) * 1.12 && dist(wrist, tip) > palmScale * 1.25) {
-          extendedCount++;
-        }
-      }
-
-      const thumbTip = landmarks[4];
-      const thumbIp = landmarks[3];
-      const pinkyMcp = landmarks[17];
-      const thumbOpen = dist(thumbTip, pinkyMcp) > dist(thumbIp, pinkyMcp) * 1.15;
-
-      return extendedCount === 4 && thumbOpen;
-    }
-
-    // state: 'loading' (เหลืองตอนกำลังนับ) | 'ready' (เขียวเมื่อครบ 1 วิ)
-    function drawHandOverlay(landmarks, state = "loading") {
-      const canvas = document.getElementById("hand-canvas");
-      const video = document.getElementById("webcam");
-      if (!canvas || !video) return;
-
-      const ctx = canvas.getContext("2d");
-      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-        canvas.width = video.videoWidth || 640;
-        canvas.height = video.videoHeight || 480;
-      }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      if (!landmarks || !isPreviewReady) return;
-
-      const w = canvas.width;
-      const h = canvas.height;
-      const scale = Math.min(w, h) / 640;
-
-      const isGreen = state === "ready";
-      const lineColor = isGreen ? "#4ade80" : "#facc15";
-      const glowColor = isGreen ? "rgba(74, 222, 128, 0.65)" : "rgba(250, 204, 21, 0.55)";
-      const nodeFill = isGreen ? "#dcfce7" : "#fef9c3";
-      const nodeStroke = isGreen ? "#166534" : "#854d0e";
-
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      ctx.strokeStyle = lineColor;
-      ctx.lineWidth = Math.max(2.5, 3.6 * scale);
-      ctx.shadowColor = glowColor;
-      ctx.shadowBlur = 9 * scale;
-
-      for (const [a, b] of HAND_BONES) {
-        const pa = landmarks[a];
-        const pb = landmarks[b];
-        ctx.beginPath();
-        ctx.moveTo(pa.x * w, pa.y * h);
-        ctx.lineTo(pb.x * w, pb.y * h);
-        ctx.stroke();
-      }
-
-      ctx.shadowBlur = 0;
-      const boxSize = Math.max(7, 10 * scale);
-      const half = boxSize / 2;
-
-      for (const pt of landmarks) {
-        const x = pt.x * w - half;
-        const y = pt.y * h - half;
-        ctx.fillStyle = nodeFill;
-        ctx.fillRect(x, y, boxSize, boxSize);
-        ctx.lineWidth = Math.max(1.2, 1.6 * scale);
-        ctx.strokeStyle = nodeStroke;
-        ctx.strokeRect(x, y, boxSize, boxSize);
-      }
-
-      ctx.restore();
-    }
-
-    function stopGestureLoop() {
-      if (gestureRafId) {
-        cancelAnimationFrame(gestureRafId);
-        gestureRafId = null;
-      }
-      if (triggerDelayTimeout) {
-        clearTimeout(triggerDelayTimeout);
-        triggerDelayTimeout = null;
-      }
-      openHandStartTime = null;
-      isGestureLockedGreen = false;
-      setProgressBarState(0, false);
-
-      const canvas = document.getElementById("hand-canvas");
-      if (canvas) {
-        const ctx = canvas.getContext("2d");
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-      }
-    }
-
-    function startGestureLoop() {
-      stopGestureLoop();
-      if (!gestureEnabled || !isPreviewReady || isCapturing) return;
-
-      const video = document.getElementById("webcam");
-      let latestLandmarks = null;
-
-      const tick = () => {
-        if (!gestureEnabled || !isPreviewReady || isCapturing || currentStep !== 3) {
-          return;
-        }
-
-        if (isGestureLockedGreen) {
-          if (latestLandmarks) drawHandOverlay(latestLandmarks, "ready");
-          gestureRafId = requestAnimationFrame(tick);
-          return;
-        }
-
-        if (handLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
-          lastVideoTime = video.currentTime;
-          const result = handLandmarker.detectForVideo(video, performance.now());
-          const landmarks = result.landmarks?.[0];
-          latestLandmarks = landmarks || null;
-
-          if (landmarks) {
-            const open = isFiveFingersOpen(landmarks);
-
-            if (open) {
-              if (!openHandStartTime) openHandStartTime = performance.now();
-              const elapsed = performance.now() - openHandStartTime;
-              const progress = Math.min(1, elapsed / OPEN_HAND_HOLD_MS);
-              const remainingSec = Math.max(0.1, (OPEN_HAND_HOLD_MS - elapsed) / 1000).toFixed(1);
-
-              if (elapsed >= OPEN_HAND_HOLD_MS) {
-                isGestureLockedGreen = true;
-                openHandStartTime = null;
-                setProgressBarState(100, true);
-                drawHandOverlay(landmarks, "ready");
-                updateGestureStatus("ครบ 1 วิแล้ว! กำลังเริ่มถ่าย...");
-
-                triggerDelayTimeout = setTimeout(() => {
-                  beginPhotoSequence();
-                }, 260);
-                return;
-              } else {
-                drawHandOverlay(landmarks, "loading");
-                setProgressBarState(progress * 100, false);
-                updateGestureStatus(`กำลังนับ... เหลือ ${remainingSec}s`);
-              }
-            } else {
-              openHandStartTime = null;
-              drawHandOverlay(landmarks, "loading");
-              setProgressBarState(0, false);
-              updateGestureStatus("พี่ให้เวลาจัดทรงผม");
-            }
-          } else {
-            openHandStartTime = null;
-            drawHandOverlay(null, "loading");
-            setProgressBarState(0, false);
-            updateGestureStatus("พี่ให้เวลาจัดทรงผม");
-          }
-        }
-
-        gestureRafId = requestAnimationFrame(tick);
-      };
-
-      gestureRafId = requestAnimationFrame(tick);
-    }
-
-    function toggleGestureMode() {
-      gestureEnabled = !gestureEnabled;
-      const btn = document.getElementById("toggle-gesture-btn");
-      if (btn) {
-        btn.innerText = gestureEnabled ? "โหมด 5 นิ้ว: เปิด" : "โหมด 5 นิ้ว: ปิด";
-      }
-
-      if (gestureEnabled) {
-        initHandLandmarker().then(() => startGestureLoop());
-      } else {
-        stopGestureLoop();
-        updateGestureStatus("โหมด 5 นิ้วปิดอยู่ — กดปุ่มเริ่มถ่ายได้เลย");
-      }
-    }
-
     function selectShotCount(count) {
       targetShotCount = count;
       capturedImages = new Array(count).fill(null);
@@ -529,7 +241,6 @@
 
     function goToStep(step, isBack = false) {
       if (isCapturing) stopCapture();
-      stopGestureLoop();
 
       if (currentStep === 3 && step !== 3) {
         stopCamera();
@@ -598,7 +309,6 @@
     }
 
     function stopCamera() {
-      stopGestureLoop();
       isPreviewReady = false;
       if (mediaStream) {
         mediaStream.getTracks().forEach(track => track.stop());
@@ -649,14 +359,6 @@
         document.getElementById('retake-controls').classList.add('hidden');
         document.getElementById('preview-controls').classList.remove('hidden');
         document.getElementById('camera-guide').classList.remove('hidden');
-        document.getElementById('gesture-hud').classList.remove('hidden');
-
-        if (gestureEnabled) {
-          await initHandLandmarker();
-          startGestureLoop();
-        } else {
-          updateGestureStatus("โหมด 5 นิ้วปิดอยู่ — กดปุ่มเริ่มถ่ายได้เลย");
-        }
       } catch (err) {
         alert("ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตสิทธิ์การใช้กล้อง");
       }
@@ -664,13 +366,11 @@
 
     function beginPhotoSequence() {
       if (isCapturing) return;
-      stopGestureLoop();
       isPreviewReady = false;
       isCapturing = true;
       capturedImages = new Array(targetShotCount).fill(null);
 
       document.getElementById('preview-controls').classList.add('hidden');
-      document.getElementById('gesture-hud').classList.add('hidden');
       captureNext(0);
     }
 
@@ -740,14 +440,12 @@
     }
 
     function retakeSingleShot(index) {
-      stopGestureLoop();
       isPreviewReady = false;
       isCapturing = true;
       hideShotPreview();
       document.getElementById('webcam-container').classList.remove('hidden');
       document.getElementById('retake-controls').classList.add('hidden');
       document.getElementById('preview-controls').classList.add('hidden');
-      document.getElementById('gesture-hud').classList.add('hidden');
       document.getElementById('camera-guide').classList.remove('hidden');
 
       let count = 3;
@@ -775,10 +473,8 @@
     async function showRetakeUI() {
       isCapturing = false;
       isPreviewReady = false;
-      stopGestureLoop();
       hideShotPreview();
       document.getElementById('camera-guide').classList.add('hidden');
-      document.getElementById('gesture-hud').classList.add('hidden');
       document.getElementById('preview-controls').classList.add('hidden');
       document.getElementById('webcam-container').classList.add('hidden');
 
@@ -953,7 +649,6 @@
       goBack,
       selectFrame,
       beginPhotoSequence,
-      toggleGestureMode,
       retakeSingleShot,
       triggerPrint,
       downloadImage
@@ -961,4 +656,4 @@
   </script>
 </body>
 </html>
-
+ทดสอบ
